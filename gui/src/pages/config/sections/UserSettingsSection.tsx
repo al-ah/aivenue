@@ -57,6 +57,9 @@ export function UserSettingsSection() {
   const showChatScrollbar = config.ui?.showChatScrollbar ?? false;
   const notificationSound = config.ui?.notificationSound ?? true;
   const compactionMaxTokens = config.ui?.compactionMaxTokens ?? 4096;
+  const loopGuardGeneration = config.ui?.loopGuardGeneration ?? true;
+  const loopGuardToolArgs = config.ui?.loopGuardToolArgs ?? true;
+  const loopGuardToolCalls = config.ui?.loopGuardToolCalls ?? true;
   const readResponseTTS = config.experimental?.readResponseTTS ?? false;
   const displayRawMarkdown = config.ui?.displayRawMarkdown ?? false;
   const disableSessionTitles = config.disableSessionTitles ?? false;
@@ -150,6 +153,39 @@ export function UserSettingsSection() {
                   }
                   min={512}
                   max={32768}
+                />
+                <UserSetting
+                  type="toggle"
+                  title={t("Loop Guard: Repeated Output")}
+                  description={t(
+                    "Stops generation when the model's streamed text starts repeating itself.",
+                  )}
+                  value={loopGuardGeneration}
+                  onChange={(value) =>
+                    handleUpdate({ loopGuardGeneration: value })
+                  }
+                />
+                <UserSetting
+                  type="toggle"
+                  title={t("Loop Guard: Tool Arguments")}
+                  description={t(
+                    "Stops generation when a tool call's streamed arguments start repeating.",
+                  )}
+                  value={loopGuardToolArgs}
+                  onChange={(value) =>
+                    handleUpdate({ loopGuardToolArgs: value })
+                  }
+                />
+                <UserSetting
+                  type="toggle"
+                  title={t("Loop Guard: Repeated Tool Calls")}
+                  description={t(
+                    "Stops the agent when the model requests the same tool call with the same arguments repeatedly.",
+                  )}
+                  value={loopGuardToolCalls}
+                  onChange={(value) =>
+                    handleUpdate({ loopGuardToolCalls: value })
+                  }
                 />
                 <UserSetting
                   type="toggle"

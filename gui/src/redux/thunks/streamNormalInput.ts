@@ -450,6 +450,11 @@ export const streamNormalInput = createAsyncThunk<
           dispatch(abortStream());
           break;
         }
+        const loopGuardConfig = getState().config.config.ui;
+        const generationLoopGuardEnabled =
+          loopGuardConfig?.loopGuardGeneration !== false;
+        const toolArgumentLoopGuardEnabled =
+          loopGuardConfig?.loopGuardToolArgs !== false;
 
         for (const message of next.value) {
           const chars = countOutputChars(message);
@@ -464,7 +469,11 @@ export const streamNormalInput = createAsyncThunk<
           }
           if (message.role === "assistant" || message.role === "thinking") {
             const text = renderChatMessage(message);
-            if (text && streamLoopGuards[message.role].push(text)) {
+            if (
+              generationLoopGuardEnabled &&
+              text &&
+              streamLoopGuards[message.role].push(text)
+            ) {
               stoppedForRepetition = true;
               break;
             }
@@ -482,7 +491,7 @@ export const streamNormalInput = createAsyncThunk<
                 guard = new StreamLoopGuard();
                 toolArgLoopGuards.set(key, guard);
               }
-              if (guard.push(args)) {
+              if (toolArgumentLoopGuardEnabled && guard.push(args)) {
                 stoppedForRepetition = true;
                 break;
               }
@@ -583,7 +592,10 @@ export const streamNormalInput = createAsyncThunk<
     if (streamAborter.signal.aborted || !state2b.session.isStreaming) {
       return;
     }
-    if (findRepeatedToolCall(state2b.session.history)) {
+    if (
+      state2b.config.config.ui?.loopGuardToolCalls !== false &&
+      findRepeatedToolCall(state2b.session.history)
+    ) {
       dispatch(setInlineErrorMessage("tool-loop"));
       await dispatch(cancelStream());
       return;

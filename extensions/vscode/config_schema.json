@@ -3320,6 +3320,27 @@
               "maximum": 32768,
               "type": "number"
             },
+            "loopGuardGeneration": {
+              "title": "Loop Guard: Repeated Output",
+              "markdownDescription": "If set to `true`, stops generation when the model's streamed output starts repeating itself.",
+              "x-intellij-html-description": "If set to <code>true</code>, stops generation when the model's streamed output starts repeating itself.",
+              "default": true,
+              "type": "boolean"
+            },
+            "loopGuardToolArgs": {
+              "title": "Loop Guard: Tool Arguments",
+              "markdownDescription": "If set to `true`, stops generation when a tool call's streamed arguments start repeating.",
+              "x-intellij-html-description": "If set to <code>true</code>, stops generation when a tool call's streamed arguments start repeating.",
+              "default": true,
+              "type": "boolean"
+            },
+            "loopGuardToolCalls": {
+              "title": "Loop Guard: Repeated Tool Calls",
+              "markdownDescription": "If set to `true`, stops the agent when the model requests the same tool call with the same arguments repeatedly.",
+              "x-intellij-html-description": "If set to <code>true</code>, stops the agent when the model requests the same tool call with the same arguments repeatedly.",
+              "default": true,
+              "type": "boolean"
+            },
             "codeWrap": {
               "type": "boolean",
               "description": "If set to true, code in pre blocks will wrap.",

@@ -133,6 +133,9 @@ export const uiOptionsSchema = z.object({
   notificationSound: z.boolean().optional(),
   codeWrap: z.boolean().optional(),
   compactionMaxTokens: z.number().int().min(512).max(32768).optional(),
+  loopGuardGeneration: z.boolean().optional(),
+  loopGuardToolArgs: z.boolean().optional(),
+  loopGuardToolCalls: z.boolean().optional(),
 });
 export type UiOptions = z.infer<typeof uiOptionsSchema>;
 

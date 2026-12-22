@@ -6,6 +6,18 @@ export const STREAM_REPEAT_MIN_REPEATS = 12;
 export const STREAM_REPEAT_MAX_PERIOD = 200;
 export const STREAM_REPEAT_WINDOW_CHARS = 6000;
 export const STREAM_REPEAT_CHECK_INTERVAL = 24;
+export const STREAM_REPEAT_FUZZY_CHECK_INTERVAL = 160;
+
+// Models can loop while rewording small parts of a repeated paragraph, so an
+// exact periodic match is not enough. Catch repeated sentences and phrases too.
+const STREAM_REPEAT_MIN_SENTENCE_CHARS = 40;
+const STREAM_REPEAT_MIN_SENTENCE_REPEATS = 4;
+const STREAM_REPEAT_MIN_SENTENCE_TOTAL_CHARS = 400;
+const STREAM_REPEAT_NGRAM_WORDS = 8;
+const STREAM_REPEAT_MIN_NGRAM_REPEATS = 6;
+const STREAM_REPEAT_MIN_REPEATED_NGRAMS = 4;
+const STREAM_REPEAT_SINGLE_NGRAM_REPEATS = 10;
+const STREAM_REPEAT_MIN_SENTENCE_REPEATS_FOR_SHORT = 6;
 
 // Stop before running the same tool call again and again with the same args.
 export const MAX_CONSECUTIVE_IDENTICAL_TOOL_CALLS = 3;
@@ -23,7 +35,7 @@ function isMeaningfulPattern(
     if (char !== first) {
       hasDistinctChar = true;
     }
-    if (/[A-Za-z0-9]/.test(char)) {
+    if (/[\p{L}\p{N}]/u.test(char)) {
       hasLetterOrDigit = true;
     }
     if (hasDistinctChar && hasLetterOrDigit) {
@@ -33,15 +45,96 @@ function isMeaningfulPattern(
   return false;
 }
 
-export function isRepetitiveText(text: string): boolean {
-  if (text.length < STREAM_REPEAT_MIN_TOTAL_CHARS) {
+function normalizeForComparison(text: string): string {
+  return text.toLowerCase().replace(/\s+/gu, " ").trim();
+}
+
+function hasRepeatedSentences(tail: string): boolean {
+  const counts = new Map<string, { count: number; length: number }>();
+  const segments = tail.match(/[^.!?؟۔\n]+[.!?؟۔]?/gu) ?? [];
+
+  const addSegment = (raw: string) => {
+    const normalized = normalizeForComparison(raw);
+    if (
+      normalized.length < STREAM_REPEAT_MIN_SENTENCE_CHARS ||
+      !isMeaningfulPattern(normalized, 0, normalized.length)
+    ) {
+      return;
+    }
+    const current = counts.get(normalized);
+    if (current) {
+      current.count += 1;
+    } else {
+      counts.set(normalized, { count: 1, length: normalized.length });
+    }
+  };
+
+  for (const line of tail.split(/\n+/u)) {
+    addSegment(line);
+  }
+  for (const segment of segments) {
+    addSegment(segment);
+  }
+
+  for (const { count, length } of counts.values()) {
+    if (count >= STREAM_REPEAT_MIN_SENTENCE_REPEATS_FOR_SHORT) {
+      return true;
+    }
+    if (
+      count >= STREAM_REPEAT_MIN_SENTENCE_REPEATS &&
+      count * length >= STREAM_REPEAT_MIN_SENTENCE_TOTAL_CHARS
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function hasRepeatedWordNGrams(tail: string): boolean {
+  const words = tail.toLowerCase().match(/[\p{L}\p{N}_]+/gu);
+  if (!words || words.length < STREAM_REPEAT_NGRAM_WORDS * 2) {
     return false;
   }
-  const tail =
-    text.length > STREAM_REPEAT_WINDOW_CHARS
-      ? text.slice(-STREAM_REPEAT_WINDOW_CHARS)
-      : text;
+
+  const counts = new Map<string, number>();
+  for (let i = 0; i <= words.length - STREAM_REPEAT_NGRAM_WORDS; i++) {
+    const phrase = words.slice(i, i + STREAM_REPEAT_NGRAM_WORDS).join(" ");
+    if (phrase.length < 40) {
+      continue;
+    }
+    counts.set(phrase, (counts.get(phrase) ?? 0) + 1);
+  }
+
+  let maxCount = 0;
+  let repeatedNgrams = 0;
+  for (const count of counts.values()) {
+    if (count < STREAM_REPEAT_MIN_NGRAM_REPEATS) {
+      continue;
+    }
+    repeatedNgrams += 1;
+    if (count > maxCount) {
+      maxCount = count;
+    }
+  }
+
+  return (
+    maxCount >= STREAM_REPEAT_SINGLE_NGRAM_REPEATS ||
+    (repeatedNgrams >= STREAM_REPEAT_MIN_REPEATED_NGRAMS &&
+      maxCount >= STREAM_REPEAT_MIN_NGRAM_REPEATS)
+  );
+}
+
+function getRepeatWindow(text: string): string {
+  return text.length > STREAM_REPEAT_WINDOW_CHARS
+    ? text.slice(-STREAM_REPEAT_WINDOW_CHARS)
+    : text;
+}
+
+function hasExactPeriodicSuffix(tail: string): boolean {
   const end = tail.length;
+  if (end < STREAM_REPEAT_MIN_TOTAL_CHARS) {
+    return false;
+  }
   const maxPeriod = Math.min(
     STREAM_REPEAT_MAX_PERIOD,
     Math.floor(end / STREAM_REPEAT_MIN_REPEATS),
@@ -77,10 +170,26 @@ export function isRepetitiveText(text: string): boolean {
   return false;
 }
 
+function hasFuzzyRepetition(tail: string): boolean {
+  if (tail.length < STREAM_REPEAT_MIN_TOTAL_CHARS) {
+    return false;
+  }
+  return hasRepeatedSentences(tail) || hasRepeatedWordNGrams(tail);
+}
+
+export function isRepetitiveText(text: string): boolean {
+  if (text.length < STREAM_REPEAT_MIN_TOTAL_CHARS) {
+    return false;
+  }
+  const tail = getRepeatWindow(text);
+  return hasExactPeriodicSuffix(tail) || hasFuzzyRepetition(tail);
+}
+
 /** Keeps only the recent streamed text and warns when it becomes periodic. */
 export class StreamLoopGuard {
   private tail = "";
   private charsSinceCheck = 0;
+  private charsSinceFuzzyCheck = 0;
 
   push(text: string): boolean {
     if (!text) {
@@ -88,17 +197,27 @@ export class StreamLoopGuard {
     }
     this.tail += text;
     this.charsSinceCheck += text.length;
+    this.charsSinceFuzzyCheck += text.length;
     if (this.tail.length > STREAM_REPEAT_WINDOW_CHARS * 2) {
       this.tail = this.tail.slice(-STREAM_REPEAT_WINDOW_CHARS * 2);
     }
-    if (
-      this.tail.length < STREAM_REPEAT_MIN_TOTAL_CHARS ||
-      this.charsSinceCheck < STREAM_REPEAT_CHECK_INTERVAL
-    ) {
+    if (this.tail.length < STREAM_REPEAT_MIN_TOTAL_CHARS) {
       return false;
     }
-    this.charsSinceCheck = 0;
-    return isRepetitiveText(this.tail);
+
+    let detected = false;
+    if (this.charsSinceCheck >= STREAM_REPEAT_CHECK_INTERVAL) {
+      this.charsSinceCheck = 0;
+      detected = hasExactPeriodicSuffix(getRepeatWindow(this.tail));
+    }
+    if (
+      !detected &&
+      this.charsSinceFuzzyCheck >= STREAM_REPEAT_FUZZY_CHECK_INTERVAL
+    ) {
+      this.charsSinceFuzzyCheck = 0;
+      detected = hasFuzzyRepetition(getRepeatWindow(this.tail));
+    }
+    return detected;
   }
 }
 

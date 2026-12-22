@@ -1036,6 +1036,9 @@ declare global {
     notificationSound?: boolean;
     codeWrap?: boolean;
     compactionMaxTokens?: number;
+    loopGuardGeneration?: boolean;
+    loopGuardToolArgs?: boolean;
+    loopGuardToolCalls?: boolean;
   }
   
   interface ContextMenuConfig {

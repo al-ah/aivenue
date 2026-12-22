@@ -13,9 +13,9 @@ function getErrorMessage(type: InlineErrorMessageType) {
     return "Message exceeds context limit.";
   }
   if (type === "generation-loop") {
-    return "Stopped: the model started repeating the same output.";
+    return "Stopped: the model appears to be stuck in a loop. Its response kept repeating. Try again, change the model settings, or use a different model.";
   }
-  return "Stopped: the model requested the same tool call repeatedly.";
+  return "Stopped: the model appears to be stuck in a loop and requested the same tool call repeatedly. Check the last tool result, then try again.";
 }
 
 export default function InlineErrorMessage() {

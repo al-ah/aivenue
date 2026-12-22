@@ -1508,6 +1508,9 @@ export interface AivenueUIConfig {
   showSessionTabs?: boolean;
   continueAfterToolRejection?: boolean;
   compactionMaxTokens?: number;
+  loopGuardGeneration?: boolean;
+  loopGuardToolArgs?: boolean;
+  loopGuardToolCalls?: boolean;
 }
 
 export interface ContextMenuConfig {

@@ -33,6 +33,9 @@ export const sharedConfigSchema = z
     notificationSound: z.boolean(),
     continueAfterToolRejection: z.boolean(),
     compactionMaxTokens: z.number().int().min(512).max(32768),
+    loopGuardGeneration: z.boolean(),
+    loopGuardToolArgs: z.boolean(),
+    loopGuardToolCalls: z.boolean(),
 
     // `tabAutocompleteOptions` in `AivenueConfig`
     useAutocompleteCache: z.boolean(),
@@ -139,6 +142,15 @@ export function modifyAnyConfigWithSharedConfig<
   }
   if (sharedConfig.compactionMaxTokens !== undefined) {
     configCopy.ui.compactionMaxTokens = sharedConfig.compactionMaxTokens;
+  }
+  if (sharedConfig.loopGuardGeneration !== undefined) {
+    configCopy.ui.loopGuardGeneration = sharedConfig.loopGuardGeneration;
+  }
+  if (sharedConfig.loopGuardToolArgs !== undefined) {
+    configCopy.ui.loopGuardToolArgs = sharedConfig.loopGuardToolArgs;
+  }
+  if (sharedConfig.loopGuardToolCalls !== undefined) {
+    configCopy.ui.loopGuardToolCalls = sharedConfig.loopGuardToolCalls;
   }
 
   // Indexing is deprecated, so it's off unless the user turned it on

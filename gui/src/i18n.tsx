@@ -50,6 +50,31 @@ const messages = {
       "Nombre maximal de tokens que le modèle peut utiliser pour le résumé de la conversation lors de la compaction. Par défaut : 4096.",
       "Número máximo de tokens que el modelo puede usar para el resumen de la conversación al compactar. Por defecto: 4096.",
     ],
+  "Loop Guard: Repeated Output": [
+    "Garde anti-boucle : sortie répétée",
+    "Guarda anti-bucle: salida repetida",
+  ],
+  "Stops generation when the model's streamed text starts repeating itself.": [
+    "Arrête la génération lorsque le texte diffusé du modèle commence à se répéter.",
+    "Detiene la generación cuando el texto transmitido del modelo empieza a repetirse.",
+  ],
+  "Loop Guard: Tool Arguments": [
+    "Garde anti-boucle : arguments d’outil",
+    "Guarda anti-bucle: argumentos de herramienta",
+  ],
+  "Stops generation when a tool call's streamed arguments start repeating.": [
+    "Arrête la génération lorsque les arguments diffusés d’un appel d’outil commencent à se répéter.",
+    "Detiene la generación cuando los argumentos transmitidos de una llamada a herramienta empiezan a repetirse.",
+  ],
+  "Loop Guard: Repeated Tool Calls": [
+    "Garde anti-boucle : appels d’outil répétés",
+    "Guarda anti-bucle: llamadas a herramienta repetidas",
+  ],
+  "Stops the agent when the model requests the same tool call with the same arguments repeatedly.":
+    [
+      "Arrête l’agent lorsque le modèle demande plusieurs fois le même appel d’outil avec les mêmes arguments.",
+      "Detiene el agente cuando el modelo solicita repetidamente la misma llamada a herramienta con los mismos argumentos.",
+    ],
   "Text-to-Speech Output": ["Lecture à voix haute", "Lectura en voz alta"],
   "Reads LLM responses aloud with TTS.": [
     "Lit les réponses des modèles à voix haute.",
