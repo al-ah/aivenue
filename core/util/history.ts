@@ -124,6 +124,12 @@ export class HistoryManager {
     if (session.permissionMode) {
       orderedSession.permissionMode = session.permissionMode;
     }
+    if (session.temperature !== undefined) {
+      orderedSession.temperature = session.temperature;
+    }
+    if (session.reasoningEffort !== undefined) {
+      orderedSession.reasoningEffort = session.reasoningEffort;
+    }
     if (session.chatModelTitle !== undefined) {
       orderedSession.chatModelTitle = session.chatModelTitle;
     }

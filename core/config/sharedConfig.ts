@@ -32,6 +32,7 @@ export const sharedConfigSchema = z
     showChatScrollbar: z.boolean(),
     notificationSound: z.boolean(),
     continueAfterToolRejection: z.boolean(),
+    compactionMaxTokens: z.number().int().min(512).max(32768),
 
     // `tabAutocompleteOptions` in `AivenueConfig`
     useAutocompleteCache: z.boolean(),
@@ -135,6 +136,9 @@ export function modifyAnyConfigWithSharedConfig<
   }
   if (sharedConfig.notificationSound !== undefined) {
     configCopy.ui.notificationSound = sharedConfig.notificationSound;
+  }
+  if (sharedConfig.compactionMaxTokens !== undefined) {
+    configCopy.ui.compactionMaxTokens = sharedConfig.compactionMaxTokens;
   }
 
   // Indexing is deprecated, so it's off unless the user turned it on

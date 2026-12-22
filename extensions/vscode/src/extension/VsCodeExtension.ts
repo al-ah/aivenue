@@ -608,6 +608,9 @@ export class VsCodeExtension {
 
     this.ide.onDidChangeActiveTextEditor((filepath) => {
       void this.core.invoke("files/opened", { uris: [filepath] });
+      this.sidebar.webviewProtocol.send("didChangeActiveTextEditor", {
+        filepath,
+      });
     });
 
     // initializes openedFileLruCache with files that are already open when the extension is activated

@@ -357,9 +357,21 @@ class VsCodeIde implements IDE {
 
   private static MAX_BYTES = 100000;
 
-  async readFile(fileUri: string): Promise<string> {
+  async readFile(fileUri: string, encoding?: "base64"): Promise<string> {
     try {
       const uri = vscode.Uri.parse(fileUri);
+
+      if (encoding === "base64") {
+        const fileStats = await this.ideUtils.stat(uri);
+        if (fileStats === null || fileStats.size > 10 * 1024 * 1024) {
+          return "";
+        }
+        const bytes = await this.ideUtils.readFile(uri);
+        if (bytes === null) {
+          return "";
+        }
+        return Buffer.from(bytes).toString("base64");
+      }
 
       // First, check whether it's a notebook document
       // Need to iterate over the cells to get full contents

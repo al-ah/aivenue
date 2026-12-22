@@ -26,7 +26,6 @@ interface AskSageCompletionOptions extends CompletionOptions {
   enabledMcpTools?: string[];
   toolsToExecute?: string[];
   askSageToolChoice?: AskSageToolChoice;
-  reasoningEffort?: "low" | "medium" | "high";
   deepAgentId?: number;
   streaming?: boolean;
   file?: unknown;
@@ -203,11 +202,10 @@ class Asksage extends BaseLLM {
         "You are an expert software developer. You give helpful and concise responses.",
       tools,
       tool_choice: toolChoice,
-      reasoning_effort: options.reasoningEffort as
-        | "low"
-        | "medium"
-        | "high"
-        | undefined,
+      reasoning_effort:
+        options.reasoningEffort && options.reasoningEffort !== "off"
+          ? (options.reasoningEffort as "low" | "medium" | "high")
+          : undefined,
       deep_agent_id: options.deepAgentId as number | undefined,
       streaming: options.streaming as boolean | undefined,
       file: options.file,

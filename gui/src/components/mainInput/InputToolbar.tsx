@@ -1,25 +1,16 @@
 import {
   ArrowUpIcon,
   AtSymbolIcon,
-  LightBulbIcon as LightBulbIconOutline,
   PhotoIcon,
 } from "@heroicons/react/24/outline";
-import {
-  LightBulbIcon as LightBulbIconSolid,
-  StopIcon,
-} from "@heroicons/react/24/solid";
+import { StopIcon } from "@heroicons/react/24/solid";
 import { InputModifiers } from "core";
-import {
-  modelSupportsImages,
-  modelSupportsReasoning,
-} from "core/llm/autodetect";
+import { modelSupportsImages } from "core/llm/autodetect";
 import { memo, useContext, useRef } from "react";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { useAppDispatch, useAppSelector } from "../../redux/hooks";
 import { selectUseActiveFile } from "../../redux/selectors";
 import { selectSelectedChatModel } from "../../redux/slices/configSlice";
-import { setHasReasoningEnabled } from "../../redux/slices/sessionSlice";
-import { setReasoningSetting } from "../../redux/slices/uiSlice";
 import { cancelStream } from "../../redux/thunks/cancelStream";
 import { exitEdit } from "../../redux/thunks/edit";
 import {
@@ -36,7 +27,8 @@ import { ModeSelect } from "../ModeSelect";
 import { PermissionModeSelect } from "../PermissionModeSelect";
 import { useFontSize } from "../ui/font";
 import ContextStatus from "./ContextStatus";
-import HoverItem from "./InputToolbar/HoverItem";
+import HoverItem, { toolbarIconButtonClass } from "./InputToolbar/HoverItem";
+import { ModelSettingsMenu } from "./InputToolbar/ModelSettingsMenu";
 import { WebSearchToggle } from "./InputToolbar/WebSearchToggle";
 
 export interface ToolbarOptions {
@@ -68,9 +60,6 @@ function InputToolbar(props: InputToolbarProps) {
   const isInEdit = useAppSelector((store) => store.session.isInEdit);
   const mode = useAppSelector((store) => store.session.mode);
   const codeToEdit = useAppSelector((store) => store.editModeState.codeToEdit);
-  const hasReasoningEnabled = useAppSelector(
-    (store) => store.session.hasReasoningEnabled,
-  );
   const isEnterDisabled =
     props.disabled || (isInEdit && codeToEdit.length === 0);
   // Sending is blocked while a reply streams, so the send key becomes stop
@@ -85,8 +74,6 @@ function InputToolbar(props: InputToolbarProps) {
       defaultModel.title,
       defaultModel.capabilities,
     );
-
-  const supportsReasoning = modelSupportsReasoning(defaultModel);
 
   const smallFont = useFontSize(-1);
   const tinyFont = useFontSize(-2);
@@ -116,7 +103,7 @@ function InputToolbar(props: InputToolbarProps) {
           {!isInEdit && <AgentModelSelect />}
           {!isInEdit && props.isMainInput && mode !== "chat" && (
             <ToolTip place="top" content="Permissions for this chat">
-              <HoverItem className="!p-0">
+              <HoverItem className="flex items-center justify-center !p-0">
                 <PermissionModeSelect />
               </HoverItem>
             </ToolTip>
@@ -142,9 +129,9 @@ function InputToolbar(props: InputToolbarProps) {
                   />
 
                   <ToolTip place="top" content="Attach Image">
-                    <HoverItem className="">
+                    <HoverItem className={toolbarIconButtonClass}>
                       <PhotoIcon
-                        className="h-3.5 w-3.5 hover:brightness-125"
+                        className="block h-3.5 w-3.5 flex-shrink-0 hover:brightness-125"
                         onClick={(e) => {
                           fileInputRef.current?.click();
                         }}
@@ -155,42 +142,16 @@ function InputToolbar(props: InputToolbarProps) {
               ))}
             {props.toolbarOptions?.hideAddContext || (
               <ToolTip place="top" content="Attach Context">
-                <HoverItem onClick={props.onAddContextItem}>
-                  <AtSymbolIcon className="h-3.5 w-3.5 hover:brightness-125" />
+                <HoverItem
+                  className={toolbarIconButtonClass}
+                  onClick={props.onAddContextItem}
+                >
+                  <AtSymbolIcon className="block h-3.5 w-3.5 flex-shrink-0 hover:brightness-125" />
                 </HoverItem>
               </ToolTip>
             )}
             {!isInEdit && <WebSearchToggle />}
-            {supportsReasoning && (
-              <HoverItem
-                onClick={() => {
-                  dispatch(setHasReasoningEnabled(!hasReasoningEnabled));
-                  if (defaultModel?.title) {
-                    dispatch(
-                      setReasoningSetting({
-                        modelTitle: defaultModel.title,
-                        enabled: !hasReasoningEnabled,
-                      }),
-                    );
-                  }
-                }}
-              >
-                <ToolTip
-                  place="top"
-                  content={
-                    hasReasoningEnabled
-                      ? "Disable model reasoning"
-                      : "Enable model reasoning"
-                  }
-                >
-                  {hasReasoningEnabled ? (
-                    <LightBulbIconSolid className="h-3.5 w-3.5 brightness-200 hover:brightness-150" />
-                  ) : (
-                    <LightBulbIconOutline className="h-3.5 w-3.5 hover:brightness-150" />
-                  )}
-                </ToolTip>
-              </HoverItem>
-            )}
+            {!isInEdit && <ModelSettingsMenu />}
           </div>
         </div>
 

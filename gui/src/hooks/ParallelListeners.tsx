@@ -20,7 +20,7 @@ import {
 } from "../redux/slices/sessionSlice";
 import { setTTSActive } from "../redux/slices/uiSlice";
 
-import { modelSupportsReasoning } from "core/llm/autodetect";
+import { modelSupportsReasoningEffort } from "core/llm/autodetect";
 import { cancelStream } from "../redux/thunks/cancelStream";
 import { handleApplyStateUpdate } from "../redux/thunks/handleApplyStateUpdate";
 import { loadSession, refreshSessionMetadata } from "../redux/thunks/session";
@@ -84,7 +84,7 @@ function ParallelListeners() {
       }
 
       const chatModel = configResult.config?.selectedModelByRole.chat;
-      const supportsReasoning = modelSupportsReasoning(chatModel);
+      const supportsReasoning = modelSupportsReasoningEffort(chatModel);
       const isReasoningDisabled =
         chatModel?.completionOptions?.reasoning === false;
       const wasReasoningPreviouslyEnabled = chatModel?.title

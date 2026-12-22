@@ -13,6 +13,7 @@ import {
 } from "../redux/selectors/selectToolCalls";
 import { setPermissionMode } from "../redux/slices/sessionSlice";
 import { callToolById } from "../redux/thunks/callToolById";
+import { toolbarIconButtonClass } from "./mainInput/InputToolbar/HoverItem";
 import { useMainEditor } from "./mainInput/TipTapEditor";
 import { Listbox, ListboxButton, ListboxOption, ListboxOptions } from "./ui";
 
@@ -67,18 +68,18 @@ export function PermissionModeSelect() {
         <ListboxButton
           data-testid="permission-mode-select-button"
           aria-label={isAllowAll ? "Allow all" : "Default permissions"}
-          className={`text-description gap-0.5 border-none bg-transparent px-1 py-0.5 hover:brightness-125 ${
+          className={`${toolbarIconButtonClass} text-description gap-0.5 bg-transparent hover:brightness-125 ${
             isAllowAll ? "text-warning" : ""
           }`}
         >
           {isAllowAll ? (
             <BoltIcon
-              className="h-3.5 w-3.5 flex-shrink-0 brightness-200"
+              className="block h-3.5 w-3.5 flex-shrink-0 brightness-200"
               aria-hidden="true"
             />
           ) : (
             <ShieldCheckIcon
-              className="h-3.5 w-3.5 flex-shrink-0"
+              className="block h-3.5 w-3.5 flex-shrink-0"
               aria-hidden="true"
             />
           )}

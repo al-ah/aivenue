@@ -236,6 +236,47 @@ function modelSupportsReasoning(
   return false;
 }
 
+const LOCAL_REASONING_PROVIDERS: string[] = [
+  "llama.cpp",
+  "vllm",
+  "lmstudio",
+  "lemonade",
+  "msty",
+  "ollama",
+];
+
+/**
+ * True when the model can take the Reasoning effort controls. Local
+ * OpenAI-compatible servers accept reasoning_effort/chat_template_kwargs even
+ * when the model name does not match a known reasoning model pattern.
+ */
+function modelSupportsReasoningEffort(
+  model: ModelDescription | null | undefined,
+): boolean {
+  if (!model) {
+    return false;
+  }
+  if (model.completionOptions?.reasoning !== undefined) {
+    return model.completionOptions.reasoning;
+  }
+  if (modelSupportsReasoning(model)) {
+    return true;
+  }
+  const provider = model.underlyingProviderName || model.provider;
+  if (LOCAL_REASONING_PROVIDERS.includes(provider)) {
+    return true;
+  }
+  if (provider !== "openai" || !model.apiBase) {
+    return false;
+  }
+  try {
+    const url = new URL(model.apiBase);
+    return url.hostname !== "api.openai.com";
+  } catch {
+    return false;
+  }
+}
+
 const PARALLEL_PROVIDERS: string[] = [
   "anthropic",
   "bedrock",
@@ -539,4 +580,5 @@ export {
   modelSupportsImages,
   modelSupportsNextEdit,
   modelSupportsReasoning,
+  modelSupportsReasoningEffort,
 };

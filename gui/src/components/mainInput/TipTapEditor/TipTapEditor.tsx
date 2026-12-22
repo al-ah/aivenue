@@ -16,6 +16,7 @@ import { useAppDispatch, useAppSelector } from "../../../redux/hooks";
 import { selectSelectedChatModel } from "../../../redux/slices/configSlice";
 import InputToolbar, { ToolbarOptions } from "../InputToolbar";
 import { ComboBoxItem } from "../types";
+import { CurrentFileChip } from "./components/CurrentFileChip";
 import { DragOverlay } from "./components/DragOverlay";
 import { InputBoxDiv } from "./components/StyledComponents";
 import { useMainEditor } from "./MainEditorProvider";
@@ -267,6 +268,9 @@ function TipTapEditorInner(props: TipTapEditorProps) {
       }}
     >
       <div className="px-2.5 pb-1 pt-2">
+        {props.isMainInput && !isInEdit && (
+          <CurrentFileChip editor={editor} isStreaming={isStreaming} />
+        )}
         <EditorContent
           className={`scroll-container overflow-y-scroll ${props.isMainInput ? "max-h-[70vh]" : ""}`}
           spellCheck={false}

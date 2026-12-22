@@ -3306,10 +3306,19 @@
             },
             "notificationSound": {
               "title": "Notification Sound",
-              "markdownDescription": "If set to `true`, a sound plays when a tool call or file edit needs your approval.",
-              "x-intellij-html-description": "If set to <code>true</code>, a sound plays when a tool call or file edit needs your approval.",
+              "markdownDescription": "If set to `true`, a sound plays for tool calls and when a chat finishes.",
+              "x-intellij-html-description": "If set to <code>true</code>, a sound plays for tool calls and when a chat finishes.",
               "default": true,
               "type": "boolean"
+            },
+            "compactionMaxTokens": {
+              "title": "Compaction Max Tokens",
+              "markdownDescription": "Maximum number of tokens the model may use for a conversation summary when compacting. Default: 4096.",
+              "x-intellij-html-description": "Maximum number of tokens the model may use for a conversation summary when compacting. Default: 4096.",
+              "default": 4096,
+              "minimum": 512,
+              "maximum": 32768,
+              "type": "number"
             },
             "codeWrap": {
               "type": "boolean",

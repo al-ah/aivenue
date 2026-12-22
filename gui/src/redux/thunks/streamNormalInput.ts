@@ -1,5 +1,11 @@
 import { createAsyncThunk, unwrapResult } from "@reduxjs/toolkit";
-import { ChatMessage, LLMFullCompletionOptions, ModelDescription } from "core";
+import {
+  ChatMessage,
+  LLMFullCompletionOptions,
+  ModelDescription,
+  ReasoningEffort,
+} from "core";
+import { modelSupportsReasoningEffort } from "core/llm/autodetect";
 import { getRuleId } from "core/llm/rules/getSystemMessageWithRules";
 import { ToCoreProtocol } from "core/protocol";
 import { renderChatMessage } from "core/util/messageContent";
@@ -13,7 +19,10 @@ import {
   errorToolCall,
   setActive,
   setAppliedRulesAtIndex,
+  setAutoCompactionNotice,
+  setCompactionLoading,
   setContextPercentage,
+  setConversationSummary,
   setInactive,
   setInlineErrorMessage,
   setIsPruned,
@@ -34,10 +43,16 @@ import {
   selectCurrentToolCalls,
   selectPendingToolCalls,
 } from "../selectors/selectToolCalls";
-import { playApprovalSound } from "../../util/notificationSound";
+import {
+  playApprovalSound,
+  playCompletionSound,
+} from "../../util/notificationSound";
 import { selectWebSearchSettings } from "../../util/webSearch";
+import { getAutoCompactionRange } from "../util/autoCompact";
 import { getBaseSystemMessage } from "../util/getBaseSystemMessage";
+import { findRepeatedToolCall, StreamLoopGuard } from "../util/loopGuard";
 import { callToolById } from "./callToolById";
+import { cancelStream } from "./cancelStream";
 import { evaluateToolPolicies } from "./evaluateToolPolicies";
 import { preprocessToolCalls } from "./preprocessToolCallArgs";
 import { streamResponseAfterToolCall } from "./streamResponseAfterToolCall";
@@ -59,36 +74,70 @@ function countOutputChars(message: ChatMessage): number {
   return chars;
 }
 
+const REASONING_EFFORT_BUDGETS: Record<
+  Exclude<ReasoningEffort, "off">,
+  number
+> = {
+  low: 1024,
+  medium: 2048,
+  high: 4096,
+};
+
 /**
- * Builds completion options with reasoning configuration based on session state and model capabilities.
- *
- * @param baseOptions - Base completion options to extend
- * @param hasReasoningEnabled - Whether reasoning is enabled in the session
- * @param model - The selected model with provider and completion options
- * @returns Completion options with reasoning configuration
+ * Builds completion options with the session temperature and reasoning effort.
+ * Session values override the model config. When a session value is not set,
+ * the model config and the existing reasoning toggle apply.
  */
-function buildReasoningCompletionOptions(
+function buildCompletionOptions(
   baseOptions: LLMFullCompletionOptions,
-  hasReasoningEnabled: boolean | undefined,
+  session: {
+    temperature?: number;
+    reasoningEffort?: ReasoningEffort;
+    hasReasoningEnabled?: boolean;
+  },
   model: ModelDescription,
 ): LLMFullCompletionOptions {
-  if (hasReasoningEnabled === undefined) {
-    return baseOptions;
+  const options: LLMFullCompletionOptions = { ...baseOptions };
+
+  if (session.temperature !== undefined) {
+    options.temperature = session.temperature;
   }
 
-  const reasoningOptions: LLMFullCompletionOptions = {
-    ...baseOptions,
-    reasoning: !!hasReasoningEnabled,
-  };
+  const effort = modelSupportsReasoningEffort(model)
+    ? session.reasoningEffort
+    : undefined;
+  if (effort === "off") {
+    options.reasoning = false;
+    return options;
+  }
+  if (effort) {
+    options.reasoning = true;
+    options.reasoningEffort = effort;
+    if (model.underlyingProviderName !== "ollama") {
+      options.reasoningBudgetTokens =
+        REASONING_EFFORT_BUDGETS[effort] ??
+        model.completionOptions?.reasoningBudgetTokens ??
+        2048;
+    }
+    return options;
+  }
 
+  if (session.hasReasoningEnabled === undefined) {
+    return options;
+  }
+
+  options.reasoning = !!session.hasReasoningEnabled;
   // Add reasoning budget tokens if reasoning is enabled and provider supports it
-  if (hasReasoningEnabled && model.underlyingProviderName !== "ollama") {
+  if (
+    session.hasReasoningEnabled &&
+    model.underlyingProviderName !== "ollama"
+  ) {
     // Ollama doesn't support limiting reasoning tokens at this point
-    reasoningOptions.reasoningBudgetTokens =
+    options.reasoningBudgetTokens =
       model.completionOptions?.reasoningBudgetTokens ?? 2048;
   }
 
-  return reasoningOptions;
+  return options;
 }
 
 export const streamNormalInput = createAsyncThunk<
@@ -110,6 +159,7 @@ export const streamNormalInput = createAsyncThunk<
       throw new Error(message);
     }
     const state = getState();
+    let streamAborter = state.session.streamAborter;
     const selectedChatModel = selectSelectedChatModel(state);
 
     if (!selectedChatModel) {
@@ -148,9 +198,9 @@ export const streamNormalInput = createAsyncThunk<
       };
     }
 
-    completionOptions = buildReasoningCompletionOptions(
+    completionOptions = buildCompletionOptions(
       completionOptions,
-      state.session.hasReasoningEnabled,
+      state.session,
       selectedChatModel,
     );
 
@@ -233,14 +283,143 @@ export const streamNormalInput = createAsyncThunk<
       }
     }
 
-    const { compiledChatMessages, didPrune, contextPercentage } =
-      precompiledRes.content;
+    let compiledChatMessages: ChatMessage[] =
+      precompiledRes.content.compiledChatMessages;
+    let didPrune = precompiledRes.content.didPrune;
+    let contextPercentage = precompiledRes.content.contextPercentage;
 
     dispatch(setIsPruned(didPrune));
     dispatch(setContextPercentage(contextPercentage));
 
+    const isStreamActive = () => {
+      const liveState = getState();
+      return (
+        liveState.session.streamAborter === streamAborter &&
+        liveState.session.isStreaming &&
+        !streamAborter.signal.aborted
+      );
+    };
+    if (!isStreamActive()) {
+      return;
+    }
+
+    // Local servers reuse their cached prompt only while the prompt prefix
+    // stays the same. Pruning old messages changes that prefix and makes the
+    // server read the whole conversation again on every call. Summarize the
+    // old part first, then continue with a small and stable prefix.
+    const compactionRange = getAutoCompactionRange({
+      history: state.session.history,
+      didPrune,
+      contextPercentage,
+    });
+    if (compactionRange !== null) {
+      const { summaryIndex, cutoffIndex } = compactionRange;
+      const currentState = getState();
+      const fullSystemMessage = messages.find((m) => m.role === "system");
+      const prefixWithoutMessageIds = currentState.session.history
+        .slice(0, cutoffIndex + 1)
+        .map((item) => {
+          const { id, ...messageWithoutId } = item.message;
+          return { ...item, message: messageWithoutId };
+        });
+      const prefixConstructed = constructMessages(
+        prefixWithoutMessageIds,
+        systemMessage,
+        currentState.config.config.rules,
+        currentState.ui.ruleSettings,
+        systemToolsFramework,
+      );
+      const summaryInput = fullSystemMessage
+        ? [
+            fullSystemMessage,
+            ...prefixConstructed.messages.filter((m) => m.role !== "system"),
+          ]
+        : prefixConstructed.messages;
+
+      dispatch(setCompactionLoading({ index: summaryIndex, loading: true }));
+      try {
+        const summaryRes = await extra.ideMessenger.request(
+          "conversation/compact",
+          {
+            sessionId: currentState.session.id,
+            index: summaryIndex,
+            messages: summaryInput,
+          },
+        );
+        if (!isStreamActive()) {
+          return;
+        }
+        const summary =
+          summaryRes.status === "success"
+            ? summaryRes.content?.trim()
+            : undefined;
+        if (summary) {
+          dispatch(
+            setConversationSummary({
+              index: summaryIndex,
+              cutoffIndex,
+              summary,
+            }),
+          );
+          dispatch(setAutoCompactionNotice(true));
+
+          const updatedState = getState();
+          const updatedWithoutMessageIds = updatedState.session.history.map(
+            (item) => {
+              const { id, ...messageWithoutId } = item.message;
+              return { ...item, message: messageWithoutId };
+            },
+          );
+          const rebuilt = constructMessages(
+            updatedWithoutMessageIds,
+            systemMessage,
+            updatedState.config.config.rules,
+            updatedState.ui.ruleSettings,
+            systemToolsFramework,
+          );
+          dispatch(
+            setAppliedRulesAtIndex({
+              index: rebuilt.appliedRuleIndex,
+              appliedRules: rebuilt.appliedRules,
+            }),
+          );
+          const recompiledRes = await extra.ideMessenger.request(
+            "llm/compileChat",
+            {
+              messages: rebuilt.messages,
+              options: completionOptions,
+            },
+          );
+          if (!isStreamActive()) {
+            return;
+          }
+          if (recompiledRes.status === "success") {
+            compiledChatMessages = recompiledRes.content.compiledChatMessages;
+            didPrune = recompiledRes.content.didPrune;
+            contextPercentage = recompiledRes.content.contextPercentage;
+            dispatch(setIsPruned(didPrune));
+            dispatch(setContextPercentage(contextPercentage));
+          }
+        }
+      } catch (e) {
+        console.error("Auto-compaction failed:", e);
+      } finally {
+        dispatch(setCompactionLoading({ index: summaryIndex, loading: false }));
+      }
+    }
+
+    if (!isStreamActive()) {
+      return;
+    }
     const start = Date.now();
-    const streamAborter = state.session.streamAborter;
+    const notificationSoundEnabled =
+      state.config.config.ui?.notificationSound ?? true;
+    const streamLoopGuards = {
+      assistant: new StreamLoopGuard(),
+      thinking: new StreamLoopGuard(),
+    };
+    const toolArgLoopGuards = new Map<string, StreamLoopGuard>();
+    let stoppedForRepetition = false;
     try {
       let gen = extra.ideMessenger.llmStreamChat(
         {
@@ -283,9 +462,47 @@ export const streamNormalInput = createAsyncThunk<
             reportedInputTokens = message.usage.promptTokens;
             reportedCostUsd = message.usage.costUsd;
           }
+          if (message.role === "assistant" || message.role === "thinking") {
+            const text = renderChatMessage(message);
+            if (text && streamLoopGuards[message.role].push(text)) {
+              stoppedForRepetition = true;
+              break;
+            }
+          }
+          if (message.role === "assistant" && message.toolCalls?.length) {
+            for (let i = 0; i < message.toolCalls.length; i++) {
+              const toolCall = message.toolCalls[i];
+              const args = toolCall?.function?.arguments;
+              if (!args) {
+                continue;
+              }
+              const key = toolCall.id ?? `index-${i}`;
+              let guard = toolArgLoopGuards.get(key);
+              if (!guard) {
+                guard = new StreamLoopGuard();
+                toolArgLoopGuards.set(key, guard);
+              }
+              if (guard.push(args)) {
+                stoppedForRepetition = true;
+                break;
+              }
+            }
+            if (stoppedForRepetition) {
+              break;
+            }
+          }
+        }
+        if (stoppedForRepetition) {
+          dispatch(setInlineErrorMessage("generation-loop"));
+          await dispatch(cancelStream());
+          break;
         }
         dispatch(streamUpdate(next.value));
         next = await gen.next();
+      }
+
+      if (stoppedForRepetition) {
+        return;
       }
 
       if (outputChars || reportedTokens) {
@@ -361,6 +578,17 @@ export const streamNormalInput = createAsyncThunk<
     const generatedCalls2 = selectPendingToolCalls(state2);
     await preprocessToolCalls(dispatch, extra.ideMessenger, generatedCalls2);
 
+    // Stop if the model keeps requesting the exact same tool call
+    const state2b = getState();
+    if (streamAborter.signal.aborted || !state2b.session.isStreaming) {
+      return;
+    }
+    if (findRepeatedToolCall(state2b.session.history)) {
+      dispatch(setInlineErrorMessage("tool-loop"));
+      await dispatch(cancelStream());
+      return;
+    }
+
     // 3. Security check: evaluate updated policies based on args
     const state3 = getState();
     if (streamAborter.signal.aborted || !state3.session.isStreaming) {
@@ -394,9 +622,9 @@ export const streamNormalInput = createAsyncThunk<
     // 4. Execute remaining tool calls
     if (originalToolCalls.length === 0) {
       dispatch(setInactive());
+      playCompletionSound(notificationSoundEnabled);
     } else if (needsApprovalPolicies.length > 0) {
-      // Only tools that wait for user approval play a sound
-      playApprovalSound(getState().config.config.ui?.notificationSound ?? true);
+      playApprovalSound(notificationSoundEnabled);
 
       const builtInReadonlyAutoApproved = autoApprovedPolicies.filter(
         ({ toolCallState }) =>
@@ -433,6 +661,7 @@ export const streamNormalInput = createAsyncThunk<
         return;
       }
       if (generatedCalls4.length > 0) {
+        playApprovalSound(notificationSoundEnabled);
         await Promise.all(
           generatedCalls4.map(async ({ toolCallId }) => {
             unwrapResult(

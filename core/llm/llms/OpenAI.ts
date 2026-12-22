@@ -320,6 +320,39 @@ class OpenAI extends BaseLLM {
     };
   }
 
+  /**
+   * Sends the requested reasoning effort to servers that understand it:
+   * local OpenAI-compatible servers (such as Strata) and OpenAI reasoning models.
+   */
+  private applyReasoningEffort(
+    body: ChatCompletionCreateParams,
+    options?: CompletionOptions,
+  ) {
+    const effort = options?.reasoningEffort;
+    if (!effort) {
+      return;
+    }
+    const isLocal = this.sendsChatTemplateKwargs();
+    const isOpenAiReasoning = this.isOSeriesOrGpt5PlusModel(body.model);
+    if (!isLocal && !isOpenAiReasoning) {
+      return;
+    }
+    if (effort === "off") {
+      // Local servers already receive enable_thinking:false above. OpenAI
+      // reasoning models cannot fully disable reasoning, so use the lowest
+      // effort instead of silently falling back to medium.
+      if (isOpenAiReasoning) {
+        (
+          body as ChatCompletionCreateParams & { reasoning_effort?: string }
+        ).reasoning_effort = "minimal";
+      }
+      return;
+    }
+    (
+      body as ChatCompletionCreateParams & { reasoning_effort?: string }
+    ).reasoning_effort = effort;
+  }
+
   protected _convertArgs(
     options: CompletionOptions,
     messages: ChatMessage[],
@@ -332,6 +365,7 @@ class OpenAI extends BaseLLM {
 
     finalOptions.stop = options.stop?.slice(0, this.getMaxStopWords());
     this.applyThinkingSwitch(finalOptions, options);
+    this.applyReasoningEffort(finalOptions, options);
 
     // OpenAI o1-preview and o1-mini or o3-mini:
     if (this.isOSeriesOrGpt5PlusModel(options.model)) {
@@ -375,13 +409,18 @@ class OpenAI extends BaseLLM {
 
     const input = toResponsesInput(messages);
 
+    const reasoningEffort =
+      options.reasoningEffort === "off"
+        ? "minimal"
+        : (options.reasoningEffort ?? "medium");
+
     const body: ResponseCreateParamsBase = {
       model,
       input,
       temperature: options.temperature ?? null,
       top_p: options.topP ?? null,
       reasoning: {
-        effort: "medium",
+        effort: reasoningEffort,
         summary: "auto",
       },
       include: ["reasoning.encrypted_content"],
@@ -490,6 +529,7 @@ class OpenAI extends BaseLLM {
   ): ChatCompletionCreateParams {
     body.stop = body.stop?.slice(0, this.getMaxStopWords());
     this.applyThinkingSwitch(body, options);
+    this.applyReasoningEffort(body, options);
 
     // OpenAI o1-preview and o1-mini or o3-mini:
     if (this.isOSeriesOrGpt5PlusModel(body.model)) {

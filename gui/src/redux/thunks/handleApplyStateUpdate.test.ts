@@ -46,6 +46,7 @@ vi.mock("../util", () => ({
 
 vi.mock("../../util/notificationSound", () => ({
   playApprovalSound: vi.fn(),
+  playCompletionSound: vi.fn(),
 }));
 
 vi.mock("./edit", () => ({
@@ -284,7 +285,14 @@ describe("handleApplyStateUpdate", () => {
       await thunk(mockDispatch, mockGetState, mockExtra);
 
       expect(acceptToolCall).not.toHaveBeenCalled();
-      expect(streamResponseAfterToolCall).not.toHaveBeenCalled();
+      expect(updateToolCallOutput).toHaveBeenCalledWith(
+        expect.objectContaining({
+          toolCallId: "test-tool-call",
+        }),
+      );
+      expect(streamResponseAfterToolCall).toHaveBeenCalledWith({
+        toolCallId: "test-tool-call",
+      });
     });
 
     it("should handle errored tool call closure", async () => {

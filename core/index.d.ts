@@ -283,6 +283,10 @@ export interface Session {
   mode?: MessageModes;
   /** Optional: per-session tool permission mode */
   permissionMode?: ChatPermissionMode;
+  /** Optional: per-session sampling temperature override */
+  temperature?: number;
+  /** Optional: per-session reasoning effort override */
+  reasoningEffort?: ReasoningEffort;
   /** Optional: title of the selected chat model for this session */
   chatModelTitle?: string | null;
   /** Optional: cumulative usage and cost for all LLM API calls in this session */
@@ -500,6 +504,8 @@ export type MessageModes = "chat" | "agent" | "plan" | "background";
 
 export type ChatPermissionMode = "default" | "allowAll";
 
+export type ReasoningEffort = "off" | "low" | "medium" | "high";
+
 export type ToolStatus =
   | "generating" // Tool call arguments are being streamed from the LLM
   | "generated" // Tool call is complete and ready for execution (awaiting approval)
@@ -550,6 +556,8 @@ export interface ChatHistoryItem {
   reasoning?: Reasoning;
   appliedRules?: RuleMetadata[];
   conversationSummary?: string;
+  /** True on the last history item covered by the latest conversation summary */
+  conversationSummaryCutoff?: boolean;
   /** Timing of the model call that produced this item */
   responseStats?: ResponseStats;
 }
@@ -905,7 +913,7 @@ export interface IDE {
 
   saveFile(fileUri: string): Promise<void>;
 
-  readFile(fileUri: string): Promise<string>;
+  readFile(fileUri: string, encoding?: "base64"): Promise<string>;
 
   readRangeInFile(fileUri: string, range: Range): Promise<string>;
 
@@ -1249,6 +1257,7 @@ export interface BaseCompletionOptions {
   tools?: Tool[];
   toolChoice?: ToolChoice;
   reasoning?: boolean;
+  reasoningEffort?: ReasoningEffort;
   reasoningBudgetTokens?: number;
   promptCaching?: boolean;
   /** The chat's web search mode */
@@ -1498,6 +1507,7 @@ export interface AivenueUIConfig {
   codeWrap?: boolean;
   showSessionTabs?: boolean;
   continueAfterToolRejection?: boolean;
+  compactionMaxTokens?: number;
 }
 
 export interface ContextMenuConfig {

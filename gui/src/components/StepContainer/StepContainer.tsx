@@ -7,6 +7,7 @@ import { selectUIConfig } from "../../redux/slices/configSlice";
 import { deleteMessage } from "../../redux/slices/sessionSlice";
 import ThinkingBlockPeek from "../mainInput/belowMainInput/ThinkingBlockPeek";
 import StyledMarkdownPreview from "../StyledMarkdownPreview";
+import CompactionDivider from "./CompactionDivider";
 import ConversationSummary from "./ConversationSummary";
 import ResponseActions from "./ResponseActions";
 import ThinkingIndicator from "./ThinkingIndicator";
@@ -123,17 +124,7 @@ export default function StepContainer(props: StepContainerProps) {
       )}
 
       {/* Show compaction indicator for the latest summary */}
-      {isLatestSummary && (
-        <div className="mx-1.5 my-5">
-          <div className="flex items-center">
-            <div className="border-border flex-1 border-t border-solid"></div>
-            <span className="text-description mx-3 text-xs">
-              Previous Conversation Compacted
-            </span>
-            <div className="border-border flex-1 border-t border-solid"></div>
-          </div>
-        </div>
-      )}
+      {isLatestSummary && <CompactionDivider />}
 
       {/* ConversationSummary is outside the dimmed container so it's always at full opacity */}
       <ConversationSummary item={props.item} index={props.index} />

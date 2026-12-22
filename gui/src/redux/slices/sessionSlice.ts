@@ -19,6 +19,7 @@ import {
   McpUiState,
   MessageModes,
   PromptLog,
+  ReasoningEffort,
   RuleMetadata,
   Session,
   ThinkingChatMessage,
@@ -224,6 +225,8 @@ type SessionState = {
   symbols: FileSymbolMap;
   mode: MessageModes;
   permissionMode?: ChatPermissionMode;
+  temperature?: number;
+  reasoningEffort?: ReasoningEffort;
   isInEdit: boolean;
   codeBlockApplyStates: {
     states: ApplyState[];
@@ -237,6 +240,8 @@ type SessionState = {
   /** An installed agent refused the last run for being out of usage */
   usageLimit?: UsageLimitState;
   compactionLoading: Record<number, boolean>; // Track compaction loading by message index
+  /** Set when the conversation was compacted automatically during this turn */
+  autoCompactionNotice: boolean;
 };
 
 export const INITIAL_SESSION_STATE: SessionState = {
@@ -258,6 +263,7 @@ export const INITIAL_SESSION_STATE: SessionState = {
   lastSessionId: undefined,
   newestToolbarPreviewForInput: {},
   compactionLoading: {},
+  autoCompactionNotice: false,
 };
 
 export const sessionSlice = createSlice({
@@ -430,6 +436,7 @@ export const sessionSlice = createSlice({
         ]);
       }
 
+      state.autoCompactionNotice = false;
       state.isStreaming = true;
     },
     truncateHistoryToMessage: (
@@ -467,13 +474,51 @@ export const sessionSlice = createSlice({
     },
     deleteCompaction: (state, action: PayloadAction<number>) => {
       // Removes the conversation summary from the specified message
-      const historyItem = state.history[action.payload];
-      if (historyItem?.conversationSummary) {
-        state.history[action.payload] = {
-          ...historyItem,
-          conversationSummary: undefined,
-        };
+      const index = action.payload;
+      const historyItem = state.history[index];
+      if (!historyItem?.conversationSummary) {
+        return;
       }
+      let latestSummaryIndex = -1;
+      for (let i = state.history.length - 1; i >= 0; i--) {
+        if (state.history[i]?.conversationSummary) {
+          latestSummaryIndex = i;
+          break;
+        }
+      }
+      if (latestSummaryIndex === index) {
+        state.history.forEach((item) => {
+          delete item.conversationSummaryCutoff;
+        });
+      }
+      historyItem.conversationSummary = undefined;
+    },
+    setAutoCompactionNotice: (state, action: PayloadAction<boolean>) => {
+      state.autoCompactionNotice = action.payload;
+    },
+    setConversationSummary: (
+      state,
+      action: PayloadAction<{
+        index: number;
+        summary: string;
+        cutoffIndex?: number;
+      }>,
+    ) => {
+      const { index, summary, cutoffIndex } = action.payload;
+      const carrier = state.history[index];
+      if (!carrier) {
+        return;
+      }
+      const cutoff =
+        cutoffIndex !== undefined && state.history[cutoffIndex]
+          ? cutoffIndex
+          : index;
+      state.history.forEach((item) => {
+        delete item.conversationSummaryCutoff;
+        item.conversationSummary = undefined;
+      });
+      carrier.conversationSummary = summary;
+      state.history[cutoff].conversationSummaryCutoff = true;
     },
     updateHistoryItemAtIndex: (
       state,
@@ -717,20 +762,37 @@ export const sessionSlice = createSlice({
       state.inlineErrorMessage = undefined;
       state.isPruned = false;
       state.contextPercentage = undefined;
+      state.autoCompactionNotice = false;
 
       if (payload) {
         state.history = payload.history as any;
+        let latestSummaryIndex = -1;
+        for (let i = state.history.length - 1; i >= 0; i--) {
+          if (state.history[i]?.conversationSummary) {
+            latestSummaryIndex = i;
+            break;
+          }
+        }
+        state.history.forEach((item, index) => {
+          if (index !== latestSummaryIndex && item?.conversationSummary) {
+            item.conversationSummary = undefined;
+          }
+        });
         state.title = payload.title;
         state.id = payload.sessionId;
         if (payload.mode) {
           state.mode = payload.mode;
         }
         state.permissionMode = payload.permissionMode ?? "default";
+        state.temperature = payload.temperature;
+        state.reasoningEffort = payload.reasoningEffort;
       } else {
         state.history = [];
         state.title = NEW_SESSION_TITLE;
         state.id = uuidv4();
         state.permissionMode = "default";
+        state.temperature = undefined;
+        state.reasoningEffort = undefined;
       }
     },
     updateSessionTitle: (state, { payload }: PayloadAction<string>) => {
@@ -987,6 +1049,15 @@ export const sessionSlice = createSlice({
     setPermissionMode: (state, action: PayloadAction<ChatPermissionMode>) => {
       state.permissionMode = action.payload;
     },
+    setTemperature: (state, action: PayloadAction<number | undefined>) => {
+      state.temperature = action.payload;
+    },
+    setReasoningEffort: (
+      state,
+      action: PayloadAction<ReasoningEffort | undefined>,
+    ) => {
+      state.reasoningEffort = action.payload;
+    },
     setIsInEdit: (state, action: PayloadAction<boolean>) => {
       state.isInEdit = action.payload;
     },
@@ -1105,6 +1176,8 @@ export const {
   setMainEditorContentTrigger,
   deleteMessage,
   deleteCompaction,
+  setAutoCompactionNotice,
+  setConversationSummary,
   setIsGatheringContext,
   resetNextCodeBlockToApplyIndex,
   updateApplyState,
@@ -1118,6 +1191,8 @@ export const {
   setProcessedToolCallArgs,
   setMode,
   setPermissionMode,
+  setTemperature,
+  setReasoningEffort,
   setIsSessionMetadataLoading,
   setAllSessionMetadata,
   addSessionMetadata,

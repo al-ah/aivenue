@@ -27,7 +27,10 @@ import { createNewPromptFileV2 } from "./promptFiles/createNewPromptFile";
 import { callTool } from "./tools/callTool";
 import { BuiltInToolNames } from "./tools/builtIn";
 import { ChatDescriber } from "./util/chatDescriber";
-import { compactConversation } from "./util/conversationCompaction";
+import {
+  compactConversation,
+  summarizeChatMessages,
+} from "./util/conversationCompaction";
 import { GlobalContext } from "./util/GlobalContext";
 import historyManager from "./util/history";
 import { editConfigFile, getAivenueGlobalPath } from "./util/paths";
@@ -650,19 +653,29 @@ export class Core {
     });
 
     on("conversation/compact", async (msg) => {
-      const currentModel = (await this.configHandler.loadConfig()).config
-        ?.selectedModelByRole.chat;
+      const { config } = await this.configHandler.loadConfig();
+      const currentModel = config?.selectedModelByRole.chat;
 
       if (!currentModel) {
         throw new Error("No chat model selected");
       }
 
+      const maxTokens = config?.ui?.compactionMaxTokens;
+
       try {
+        if (msg.data.messages?.length) {
+          return await summarizeChatMessages(
+            msg.data.messages,
+            currentModel,
+            maxTokens,
+          );
+        }
         await compactConversation({
           sessionId: msg.data.sessionId,
           index: msg.data.index,
           historyManager,
           currentModel,
+          maxTokens,
         });
         return undefined;
       } catch (error) {

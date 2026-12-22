@@ -37,10 +37,19 @@ const messages = {
     "Activa una barra de desplazamiento en la ventana del chat.",
   ],
   "Notification Sound": ["Son de notification", "Sonido de notificación"],
-  "Plays a sound when a tool call or file edit needs your approval.": [
-    "Joue un son lorsqu’un appel d’outil ou une modification de fichier attend votre approbation.",
-    "Reproduce un sonido cuando una llamada de herramienta o edición de archivo necesita tu aprobación.",
+  "Plays a sound for tool calls and when a chat finishes.": [
+    "Joue un son pour les appels d’outils et à la fin d’un chat.",
+    "Reproduce un sonido para las llamadas de herramienta y al finalizar un chat.",
   ],
+  "Compaction Max Tokens": [
+    "Tokens max pour la compaction",
+    "Tokens máximos de compactación",
+  ],
+  "Maximum tokens the model can use for the conversation summary when compacting. Default: 4096.":
+    [
+      "Nombre maximal de tokens que le modèle peut utiliser pour le résumé de la conversation lors de la compaction. Par défaut : 4096.",
+      "Número máximo de tokens que el modelo puede usar para el resumen de la conversación al compactar. Por defecto: 4096.",
+    ],
   "Text-to-Speech Output": ["Lecture à voix haute", "Lectura en voz alta"],
   "Reads LLM responses aloud with TTS.": [
     "Lit les réponses des modèles à voix haute.",

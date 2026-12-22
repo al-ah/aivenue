@@ -1035,6 +1035,7 @@ declare global {
     showChatScrollbar?: boolean;
     notificationSound?: boolean;
     codeWrap?: boolean;
+    compactionMaxTokens?: number;
   }
   
   interface ContextMenuConfig {

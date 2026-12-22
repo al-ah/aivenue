@@ -254,6 +254,8 @@ export const saveCurrentSession = createAsyncThunk<
       history: session.history,
       mode: session.mode,
       permissionMode: session.permissionMode,
+      temperature: session.temperature,
+      reasoningEffort: session.reasoningEffort,
       chatModelTitle: selectedChatModel?.title ?? null,
     };
 

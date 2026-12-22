@@ -3,7 +3,20 @@ import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { useAppDispatch, useAppSelector } from "../../redux/hooks";
 import { setInlineErrorMessage } from "../../redux/slices/sessionSlice";
 
-export type InlineErrorMessageType = "out-of-context";
+export type InlineErrorMessageType =
+  | "out-of-context"
+  | "generation-loop"
+  | "tool-loop";
+
+function getErrorMessage(type: InlineErrorMessageType) {
+  if (type === "out-of-context") {
+    return "Message exceeds context limit.";
+  }
+  if (type === "generation-loop") {
+    return "Stopped: the model started repeating the same output.";
+  }
+  return "Stopped: the model requested the same tool call repeatedly.";
+}
 
 export default function InlineErrorMessage() {
   const dispatch = useAppDispatch();
@@ -11,27 +24,31 @@ export default function InlineErrorMessage() {
   const inlineErrorMessage = useAppSelector(
     (state) => state.session.inlineErrorMessage,
   );
-  if (inlineErrorMessage === "out-of-context") {
+  if (inlineErrorMessage) {
     return (
       <div
         className={`border-border relative m-2 flex flex-col rounded-md border border-solid bg-transparent p-4`}
       >
         <p className={`thread-message text-error text-center`}>
-          {`Message exceeds context limit.`}
+          {getErrorMessage(inlineErrorMessage)}
         </p>
         <div className="text-description flex flex-row items-center justify-center gap-1.5 px-3">
-          <div
-            className="cursor-pointer text-xs hover:underline"
-            onClick={() => {
-              ideMessenger.post("config/openProfile", {
-                profileId: undefined,
-              });
-            }}
-          >
-            <span className="xs:flex hidden">Open config</span>
-            <span className="xs:hidden">Config</span>
-          </div>
-          |
+          {inlineErrorMessage === "out-of-context" && (
+            <>
+              <div
+                className="cursor-pointer text-xs hover:underline"
+                onClick={() => {
+                  ideMessenger.post("config/openProfile", {
+                    profileId: undefined,
+                  });
+                }}
+              >
+                <span className="xs:flex hidden">Open config</span>
+                <span className="xs:hidden">Config</span>
+              </div>
+              |
+            </>
+          )}
           <span
             className="cursor-pointer text-xs hover:underline"
             onClick={() => {

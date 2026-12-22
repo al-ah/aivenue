@@ -18,7 +18,9 @@ export async function getWorkspaceRcConfigs(
               entry[0].endsWith(".aivenuerc.json"),
           )
           .map((entry) => joinPathsToUri(dir, entry[0]));
-        return await Promise.all(rcFiles.map(ide.readFile));
+        return await Promise.all(
+          rcFiles.map((fileUri) => ide.readFile(fileUri)),
+        );
       }),
     );
     return rcFiles

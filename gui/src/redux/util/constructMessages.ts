@@ -16,9 +16,11 @@ import {
   CANCELLED_TOOL_CALL_MESSAGE,
   ERRORED_TOOL_CALL_OUTPUT_MESSAGE,
   NO_TOOL_CALL_OUTPUT_MESSAGE,
+  TOOL_CALL_REJECTED_NAME,
 } from "core/tools/constants";
 import { convertToolCallStatesToSystemCallsAndOutput } from "core/tools/systemMessageTools/convertSystemTools";
 import { SystemMessageToolsFramework } from "core/tools/systemMessageTools/types";
+import { findConversationSummaryCutoff } from "core/util/conversationSummary";
 import { findLast, findLastIndex } from "core/util/findLast";
 import {
   normalizeToMessageParts,
@@ -48,13 +50,17 @@ export function constructMessages(
   // Find the most recent conversation summary and filter history accordingly
   let summaryContent = "";
   let filteredHistory = history;
+  let filteredHistoryOffset = 0;
 
   for (let i = history.length - 1; i >= 0; i--) {
     const summary = history[i].conversationSummary;
     if (summary) {
       summaryContent = summary;
-      // Only include messages that come AFTER the message with the summary
-      filteredHistory = history.slice(i + 1);
+      // The summary can live on an earlier visible item while its cutoff
+      // marker sits on the last item it actually covers (often a tool result).
+      const cutoffIndex = findConversationSummaryCutoff(history, i);
+      filteredHistory = history.slice(cutoffIndex + 1);
+      filteredHistoryOffset = cutoffIndex + 1;
       break;
     }
   }
@@ -76,7 +82,7 @@ export function constructMessages(
     }
 
     if (item.message.role === "user") {
-      appliedRuleIndex = index;
+      appliedRuleIndex = filteredHistoryOffset + index;
       // Gather context items for user messages
       let content = normalizeToMessageParts(item.message);
 
@@ -135,7 +141,12 @@ export function constructMessages(
           let content: string = NO_TOOL_CALL_OUTPUT_MESSAGE;
 
           if (status === "canceled") {
-            content = CANCELLED_TOOL_CALL_MESSAGE;
+            const rejectedContent = output
+              ?.filter((item) => item.name === TOOL_CALL_REJECTED_NAME)
+              .map((item) => item.content)
+              .join("\n\n")
+              .trim();
+            content = rejectedContent || CANCELLED_TOOL_CALL_MESSAGE;
           } else if (output) {
             if (
               toolCall.function?.name == BuiltInToolNames.RunTerminalCommand

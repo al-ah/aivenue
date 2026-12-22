@@ -2,6 +2,24 @@ import { IIdeMessenger } from "../../../../context/IdeMessenger";
 
 const IMAGE_RESOLUTION = 1024;
 
+const IMAGE_MIME_BY_EXTENSION: Record<string, string> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".svg": "image/svg",
+};
+
+export function getImageMimeTypeForPath(filePath: string): string | undefined {
+  const cleaned = filePath.split(/[?#]/)[0].toLowerCase();
+  const dotIndex = cleaned.lastIndexOf(".");
+  if (dotIndex === -1) {
+    return undefined;
+  }
+  return IMAGE_MIME_BY_EXTENSION[cleaned.slice(dotIndex)];
+}
+
 export function getDataUrlForFile(
   file: File,
   img: HTMLImageElement,
@@ -26,6 +44,44 @@ export function getDataUrlForFile(
 
   const downsizedDataUrl = canvas.toDataURL("image/jpeg", 0.7);
   return downsizedDataUrl;
+}
+
+export function base64ToBlob(base64: string, mimeType: string): Blob {
+  const binary = atob(base64.replace(/\s+/g, ""));
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: mimeType });
+}
+
+export async function handleImageFileFromPath(
+  ideMessenger: IIdeMessenger,
+  filePath: string,
+): Promise<[HTMLImageElement, string] | undefined> {
+  const mimeType = getImageMimeTypeForPath(filePath);
+  if (!mimeType) {
+    return undefined;
+  }
+
+  const errorMessage = "Could not read this image file.";
+  try {
+    const base64 = await ideMessenger.ide.readFile(filePath, "base64");
+    if (!base64 || !/^[A-Za-z0-9+/=\s]+$/.test(base64)) {
+      ideMessenger.post("showToast", ["error", errorMessage]);
+      return undefined;
+    }
+    const blobMime = mimeType === "image/svg" ? "image/svg+xml" : mimeType;
+    const blob = base64ToBlob(base64, blobMime);
+    const fileName = filePath.split(/[\\/]/).pop() || "image";
+    // Use the same file type check list as uploaded images
+    const file = new File([blob], fileName, { type: mimeType });
+    return await handleImageFile(ideMessenger, file);
+  } catch (e) {
+    console.error("Error reading image file:", e);
+    ideMessenger.post("showToast", ["error", errorMessage]);
+    return undefined;
+  }
 }
 
 export async function handleImageFile(

@@ -3,7 +3,7 @@ import {
   ChevronDownIcon,
   XMarkIcon,
 } from "@heroicons/react/24/outline";
-import React from "react";
+import React, { useEffect, useState } from "react";
 import ToggleSwitch from "../../../components/gui/Switch";
 import { ToolTip } from "../../../components/gui/Tooltip";
 import {
@@ -58,6 +58,64 @@ type UserSettingProps =
   | SelectUserSettingProps
   | InputUserSettingProps;
 
+function NumberSettingInput(props: {
+  value: number;
+  min?: number;
+  max?: number;
+  disabled?: boolean;
+  onChange: (value: number) => void;
+}) {
+  const min = props.min ?? 0;
+  const max = props.max ?? 100;
+  const [draft, setDraft] = useState(String(props.value));
+
+  useEffect(() => {
+    setDraft(String(props.value));
+  }, [props.value]);
+
+  const normalize = (raw: string): number | undefined => {
+    if (raw.trim() === "") {
+      return undefined;
+    }
+    const value = Number(raw);
+    if (!Number.isFinite(value)) {
+      return undefined;
+    }
+    return Math.min(max, Math.max(min, Math.round(value)));
+  };
+
+  const commit = (raw: string) => {
+    const next = normalize(raw);
+    if (next === undefined) {
+      setDraft(String(props.value));
+      return;
+    }
+    props.onChange(next);
+    setDraft(String(next));
+  };
+
+  return (
+    <div className="border-command-border bg-vsc-input-background focus-within:border-border-focus focus-within:ring-border-focus flex w-20 items-center rounded-md border border-solid focus-within:ring-1">
+      <input
+        type="number"
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={(e) => commit(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            commit(e.currentTarget.value);
+            e.currentTarget.blur();
+          }
+        }}
+        min={min}
+        max={max}
+        disabled={props.disabled}
+        className="text-vsc-foreground flex-1 border-none bg-transparent px-2 py-1 text-right outline-none focus:outline-none focus:ring-0 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+      />
+    </div>
+  );
+}
+
 export function UserSetting(props: UserSettingProps) {
   const { title, description, disabled = false } = props;
 
@@ -75,50 +133,13 @@ export function UserSetting(props: UserSettingProps) {
 
       case "number":
         return (
-          <div className="border-command-border bg-vsc-input-background focus-within:border-border-focus focus-within:ring-border-focus flex w-20 items-center rounded-md border border-solid focus-within:ring-1">
-            <input
-              type="number"
-              value={props.value}
-              onChange={(e) => {
-                const value = Number(e.target.value);
-                // Allow temporary invalid values during input
-                props.onChange(value);
-              }}
-              onBlur={(e) => {
-                // Apply min/max constraints when input loses focus
-                const value = Number(e.target.value);
-                const min = props.min ?? 0;
-                const max = props.max ?? 100;
-
-                if (value < min) {
-                  props.onChange(min);
-                } else if (value > max) {
-                  props.onChange(max);
-                }
-              }}
-              onKeyDown={(e) => {
-                // Apply constraints when user presses Enter
-                if (e.key === "Enter") {
-                  const value = Number(e.currentTarget.value);
-                  const min = props.min ?? 0;
-                  const max = props.max ?? 100;
-
-                  if (value < min) {
-                    props.onChange(min);
-                  } else if (value > max) {
-                    props.onChange(max);
-                  }
-
-                  // Blur the input to complete the editing
-                  e.currentTarget.blur();
-                }
-              }}
-              min={props.min ?? 0}
-              max={props.max ?? 100}
-              disabled={disabled}
-              className="text-vsc-foreground flex-1 border-none bg-transparent px-2 py-1 text-right outline-none focus:outline-none focus:ring-0 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-            />
-          </div>
+          <NumberSettingInput
+            value={props.value}
+            min={props.min}
+            max={props.max}
+            disabled={disabled}
+            onChange={props.onChange}
+          />
         );
 
       case "select":

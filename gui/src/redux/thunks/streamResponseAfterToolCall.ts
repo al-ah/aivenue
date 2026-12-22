@@ -1,5 +1,9 @@
 import { createAsyncThunk, unwrapResult } from "@reduxjs/toolkit";
 import { ChatMessage } from "core";
+import {
+  CANCELLED_TOOL_CALL_MESSAGE,
+  TOOL_CALL_REJECTED_NAME,
+} from "core/tools/constants";
 import { renderContextItems } from "core/util/messageContent";
 import { selectCurrentToolCalls } from "../selectors/selectToolCalls";
 import {
@@ -16,7 +20,7 @@ import { streamThunkWrapper } from "./streamThunkWrapper";
  */
 function areAllToolsDoneStreaming(
   assistantMessage: ChatHistoryItemWithMessageId,
-  continueAfterToolRejection: boolean | undefined,
+  continueAfterToolRejection: boolean,
 ): boolean {
   // This might occur because of race conditions, if so, the tools are completed
   if (!assistantMessage.toolCallStates) {
@@ -58,9 +62,18 @@ export const streamResponseAfterToolCall = createAsyncThunk<
         dispatch(resetNextCodeBlockToApplyIndex());
 
         // Create and dispatch the tool message
+        let toolContent = renderContextItems(toolOutput);
+        if (toolCallState.status === "canceled") {
+          const rejectedContent = toolOutput
+            .filter((item) => item.name === TOOL_CALL_REJECTED_NAME)
+            .map((item) => item.content)
+            .join("\n\n")
+            .trim();
+          toolContent = rejectedContent || CANCELLED_TOOL_CALL_MESSAGE;
+        }
         const newMessage: ChatMessage = {
           role: "tool",
-          content: renderContextItems(toolOutput),
+          content: toolContent,
           toolCallId,
         };
         dispatch(streamUpdate([newMessage]));
@@ -73,12 +86,11 @@ export const streamResponseAfterToolCall = createAsyncThunk<
             item.toolCallStates?.some((tc) => tc.toolCallId === toolCallId),
         );
 
+        const continueAfterToolRejection =
+          state.config.config.ui?.continueAfterToolRejection ?? true;
         if (
           assistantMessage &&
-          areAllToolsDoneStreaming(
-            assistantMessage,
-            state.config.config.ui?.continueAfterToolRejection,
-          )
+          areAllToolsDoneStreaming(assistantMessage, continueAfterToolRejection)
         ) {
           unwrapResult(await dispatch(streamNormalInput({ depth: depth + 1 })));
         }

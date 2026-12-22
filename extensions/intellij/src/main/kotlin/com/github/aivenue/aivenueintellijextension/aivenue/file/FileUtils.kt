@@ -15,6 +15,7 @@ import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileManager
+import java.util.Base64
 import kotlin.math.min
 
 
@@ -72,6 +73,21 @@ class FileUtils(
             readDocument(found, maxLength) ?: VfsUtil.loadText(found, maxLength)
         }
         return normalizeLineEndings(text)
+    }
+
+    fun readFileBase64(fileUri: String, maxBytes: Int = 10 * 1024 * 1024): String {
+        val found = findFile(fileUri)
+            ?: return ""
+        if (found.isDirectory || found.length > maxBytes) {
+            return ""
+        }
+        return try {
+            val bytes = runReadAction { found.contentsToByteArray() }
+            Base64.getEncoder().encodeToString(bytes)
+        } catch (e: Exception) {
+            LOG.warn("Could not read image file $fileUri: ${e.message}")
+            ""
+        }
     }
 
     fun openFile(fileUri: String) {

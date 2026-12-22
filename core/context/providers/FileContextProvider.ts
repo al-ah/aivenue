@@ -6,7 +6,10 @@ import {
   ContextSubmenuItem,
   LoadSubmenuItemsArgs,
 } from "../../";
-import { isSecurityConcern } from "../../indexing/ignore";
+import {
+  fileContextIgnoreFileAndDir,
+  isSecurityConcern,
+} from "../../indexing/ignore";
 import { walkDirs } from "../../indexing/walkDir";
 import {
   getShortestUniqueRelativeUriPaths,
@@ -58,6 +61,7 @@ class FileContextProvider extends BaseContextProvider {
       args.ide,
       {
         source: "load submenu items - file",
+        overrideDefaultIgnores: fileContextIgnoreFileAndDir,
       },
       workspaceDirs,
     );

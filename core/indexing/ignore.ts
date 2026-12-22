@@ -91,6 +91,16 @@ export const DEFAULT_SECURITY_IGNORE_DIRS = [
   ".tmp/",
 ];
 
+// Images are not indexed, but can still be attached to chat from the @ file menu
+export const IMAGE_FILE_EXTENSIONS = [
+  "*.png",
+  "*.jpg",
+  "*.jpeg",
+  "*.gif",
+  "*.svg",
+  "*.webp",
+];
+
 // Additional non-security patterns for general indexing exclusion
 export const ADDITIONAL_INDEXING_IGNORE_FILETYPES = [
   "*.DS_Store",
@@ -234,6 +244,17 @@ export const defaultFileAndFolderSecurityIgnores = ignore()
 
 export const defaultIgnoreFileAndDir = ignore()
   .add(defaultIgnoreFile)
+  .add(defaultIgnoreDir);
+
+// Same as default ignores, except image files stay visible for the @ file menu
+export const fileContextIgnoreFile = ignore().add(
+  DEFAULT_IGNORE_FILETYPES.filter(
+    (filetype) => !IMAGE_FILE_EXTENSIONS.includes(filetype),
+  ),
+);
+
+export const fileContextIgnoreFileAndDir = ignore()
+  .add(fileContextIgnoreFile)
   .add(defaultIgnoreDir);
 
 export function isSecurityConcern(filePathOrUri: string) {

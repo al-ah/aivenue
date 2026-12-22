@@ -20,6 +20,10 @@ import AivenueInputBox from "../../components/mainInput/AivenueInputBox";
 import { TIPPY_DIV_ID } from "../../components/mainInput/TipTapEditor/TipTapEditor";
 import { useOnboardingCard } from "../../components/OnboardingCard";
 import StepContainer from "../../components/StepContainer";
+import AutoCompactionNotice from "../../components/StepContainer/AutoCompactionNotice";
+import CompactionDivider from "../../components/StepContainer/CompactionDivider";
+import ConversationSummary from "../../components/StepContainer/ConversationSummary";
+import ThinkingIndicator from "../../components/StepContainer/ThinkingIndicator";
 import { TabBar } from "../../components/TabBar/TabBar";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { useWebviewListener } from "../../hooks/useWebviewListener";
@@ -279,18 +283,23 @@ export function Chat() {
         latestSummaryIndex !== -1 && index < latestSummaryIndex;
 
       if (message.role === "user") {
+        const isLatestSummary = latestSummaryIndex === index;
         return (
-          <AivenueInputBox
-            onEnter={(editorState, modifiers) =>
-              sendInput(editorState, modifiers, index)
-            }
-            isLastUserInput={isLastUserInput(index)}
-            isMainInput={false}
-            editorState={editorState ?? item.message.content}
-            contextItems={contextItems}
-            appliedRules={appliedRules}
-            inputId={message.id}
-          />
+          <>
+            <AivenueInputBox
+              onEnter={(editorState, modifiers) =>
+                sendInput(editorState, modifiers, index)
+              }
+              isLastUserInput={isLastUserInput(index)}
+              isMainInput={false}
+              editorState={editorState ?? item.message.content}
+              contextItems={contextItems}
+              appliedRules={appliedRules}
+              inputId={message.id}
+            />
+            {isLatestSummary && <CompactionDivider />}
+            <ConversationSummary item={item} index={index} />
+          </>
         );
       }
 
@@ -379,6 +388,20 @@ export function Chat() {
 
   const showScrollbar = showChatScrollbar ?? window.innerHeight > 5000;
 
+  // Keep a visible progress indicator while streaming, even when the last
+  // history item has nothing to show yet (tool result, empty thinking block)
+  const lastHistoryItem = history.at(-1);
+  const lastRole = lastHistoryItem?.message.role;
+  const hasVisibleThinking =
+    lastRole === "thinking" &&
+    !!renderChatMessage(lastHistoryItem!.message).trim();
+  const showStreamingStatus =
+    isStreaming &&
+    !!lastHistoryItem &&
+    lastRole !== "assistant" &&
+    lastRole !== "user" &&
+    !hasVisibleThinking;
+
   return (
     <>
       {!!showSessionTabs && !isInEdit && <TabBar ref={tabsRef} />}
@@ -409,12 +432,18 @@ export function Chat() {
               </ErrorBoundary>
               {index === history.length - 1 && (
                 <>
+                  <AutoCompactionNotice />
                   <InlineErrorMessage />
                   <UsageLimitNotice />
                 </>
               )}
             </div>
           ))}
+        {showStreamingStatus && lastHistoryItem && (
+          <div className="shrink-0">
+            <ThinkingIndicator historyItem={lastHistoryItem} />
+          </div>
+        )}
         {history.length === 0 && (
           <EmptyChatBody
             showOnboardingCard={onboardingCard.show}

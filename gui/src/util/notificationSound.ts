@@ -17,11 +17,13 @@ function getAudioContext(): AudioContext | null {
   return audioContext;
 }
 
-/**
- * Play a short two-tone chime when a tool call needs user approval.
- * Does nothing when audio is not available.
- */
-export function playApprovalSound(enabled: boolean = true) {
+interface SoundNote {
+  frequency: number;
+  start: number;
+  duration: number;
+}
+
+function playNotes(enabled: boolean, notes: SoundNote[]) {
   if (!enabled) {
     return;
   }
@@ -35,11 +37,6 @@ export function playApprovalSound(enabled: boolean = true) {
     }
 
     const now = context.currentTime;
-    const notes = [
-      { frequency: 880, start: 0, duration: 0.12 },
-      { frequency: 660, start: 0.14, duration: 0.16 },
-    ];
-
     for (const note of notes) {
       const oscillator = context.createOscillator();
       const gain = context.createGain();
@@ -59,4 +56,36 @@ export function playApprovalSound(enabled: boolean = true) {
   } catch {
     // Sound is optional; ignore playback failures
   }
+}
+
+/**
+ * Play a short descending chime when a tool call starts or needs user approval.
+ * Does nothing when audio is not available.
+ */
+export function playApprovalSound(enabled: boolean = true) {
+  playNotes(enabled, [
+    { frequency: 880, start: 0, duration: 0.12 },
+    { frequency: 660, start: 0.14, duration: 0.16 },
+  ]);
+}
+
+/**
+ * Play a short ascending chime when a chat turn finishes.
+ */
+export function playCompletionSound(enabled: boolean = true) {
+  playNotes(enabled, [
+    { frequency: 660, start: 0, duration: 0.1 },
+    { frequency: 880, start: 0.12, duration: 0.1 },
+    { frequency: 1174.66, start: 0.24, duration: 0.2 },
+  ]);
+}
+
+/**
+ * Play a short low tone when a tool call request is cancelled by the user.
+ */
+export function playCancelSound(enabled: boolean = true) {
+  playNotes(enabled, [
+    { frequency: 330, start: 0, duration: 0.14 },
+    { frequency: 220, start: 0.16, duration: 0.24 },
+  ]);
 }

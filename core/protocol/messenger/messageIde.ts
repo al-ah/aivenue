@@ -184,8 +184,8 @@ export class MessageIde implements IDE {
     await this.request("saveFile", { filepath: fileUri });
   }
 
-  async readFile(fileUri: string): Promise<string> {
-    return await this.request("readFile", { filepath: fileUri });
+  async readFile(fileUri: string, encoding?: "base64"): Promise<string> {
+    return await this.request("readFile", { filepath: fileUri, encoding });
   }
 
   getOpenFiles(): Promise<string[]> {

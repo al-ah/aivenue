@@ -14,7 +14,11 @@ import {
 } from "../slices/sessionSlice";
 import { RootState, ThunkApiType } from "../store";
 import { findToolCallById } from "../util";
-import { playApprovalSound } from "../../util/notificationSound";
+import { createToolRejectionOutput } from "../util/toolRejection";
+import {
+  playApprovalSound,
+  playCompletionSound,
+} from "../../util/notificationSound";
 import { exitEdit } from "./edit";
 import { streamResponseAfterToolCall } from "./streamResponseAfterToolCall";
 
@@ -33,7 +37,7 @@ export const handleApplyStateUpdate = createAsyncThunk<
       dispatch(updateEditStateApplyState(applyState));
 
       if (applyState.status === "done") {
-        playApprovalSound(notificationSoundEnabled);
+        playCompletionSound(notificationSoundEnabled);
       }
 
       if (applyState.status === "closed") {
@@ -44,7 +48,7 @@ export const handleApplyStateUpdate = createAsyncThunk<
       dispatch(updateApplyState(applyState));
 
       if (!applyState.toolCallId && applyState.status === "done") {
-        playApprovalSound(notificationSoundEnabled);
+        playCompletionSound(notificationSoundEnabled);
       }
 
       // Handle apply status updates - use toolCallId from event payload
@@ -132,6 +136,18 @@ export const handleApplyStateUpdate = createAsyncThunk<
                 );
               }
 
+              void dispatch(
+                streamResponseAfterToolCall({
+                  toolCallId: applyState.toolCallId,
+                }),
+              );
+            } else {
+              dispatch(
+                updateToolCallOutput({
+                  toolCallId: applyState.toolCallId,
+                  contextItems: createToolRejectionOutput(),
+                }),
+              );
               void dispatch(
                 streamResponseAfterToolCall({
                   toolCallId: applyState.toolCallId,

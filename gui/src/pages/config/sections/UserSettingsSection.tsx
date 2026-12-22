@@ -52,10 +52,11 @@ export function UserSettingsSection() {
   // TODO defaults are in multiple places, should be consolidated and probably not explicit here
   const showSessionTabs = config.ui?.showSessionTabs ?? false;
   const continueAfterToolRejection =
-    config.ui?.continueAfterToolRejection ?? false;
+    config.ui?.continueAfterToolRejection ?? true;
   const codeWrap = config.ui?.codeWrap ?? false;
   const showChatScrollbar = config.ui?.showChatScrollbar ?? false;
   const notificationSound = config.ui?.notificationSound ?? true;
+  const compactionMaxTokens = config.ui?.compactionMaxTokens ?? 4096;
   const readResponseTTS = config.experimental?.readResponseTTS ?? false;
   const displayRawMarkdown = config.ui?.displayRawMarkdown ?? false;
   const disableSessionTitles = config.disableSessionTitles ?? false;
@@ -130,12 +131,25 @@ export function UserSettingsSection() {
                   type="toggle"
                   title={t("Notification Sound")}
                   description={t(
-                    "Plays a sound when a tool call or file edit needs your approval.",
+                    "Plays a sound for tool calls and when a chat finishes.",
                   )}
                   value={notificationSound}
                   onChange={(value) =>
                     handleUpdate({ notificationSound: value })
                   }
+                />
+                <UserSetting
+                  type="number"
+                  title={t("Compaction Max Tokens")}
+                  description={t(
+                    "Maximum tokens the model can use for the conversation summary when compacting. Default: 4096.",
+                  )}
+                  value={compactionMaxTokens}
+                  onChange={(value) =>
+                    handleUpdate({ compactionMaxTokens: value })
+                  }
+                  min={512}
+                  max={32768}
                 />
                 <UserSetting
                   type="toggle"

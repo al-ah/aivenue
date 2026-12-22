@@ -289,6 +289,8 @@ export type ToCoreFromIdeOrWebviewProtocol = {
     {
       index: number;
       sessionId: string;
+      /** When provided, summarize these messages and return the summary instead of saving it to the session */
+      messages?: ChatMessage[];
     },
     string | undefined,
   ];

@@ -132,6 +132,7 @@ export const uiOptionsSchema = z.object({
   showChatScrollbar: z.boolean().optional(),
   notificationSound: z.boolean().optional(),
   codeWrap: z.boolean().optional(),
+  compactionMaxTokens: z.number().int().min(512).max(32768).optional(),
 });
 export type UiOptions = z.infer<typeof uiOptionsSchema>;
 

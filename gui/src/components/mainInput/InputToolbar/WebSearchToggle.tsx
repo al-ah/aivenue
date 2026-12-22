@@ -21,7 +21,7 @@ import {
   ListboxOption,
   ListboxOptions,
 } from "../../ui";
-import HoverItem from "./HoverItem";
+import HoverItem, { toolbarIconButtonClass } from "./HoverItem";
 
 const WEB_SEARCH_DOCS_URL =
   "https://docs.aivenue.dev/customize/deep-dives/web-search";
@@ -41,9 +41,10 @@ export function WebSearchToggle() {
     return (
       <ToolTip place="top" content="Set up web search">
         <HoverItem
+          className={toolbarIconButtonClass}
           onClick={() => ideMessenger.post("openUrl", WEB_SEARCH_DOCS_URL)}
         >
-          <GlobeAltIconOutline className="h-3.5 w-3.5 opacity-60 hover:brightness-125" />
+          <GlobeAltIconOutline className="block h-3.5 w-3.5 flex-shrink-0 opacity-60 hover:brightness-125" />
         </HoverItem>
       </ToolTip>
     );
@@ -87,12 +88,12 @@ export function WebSearchToggle() {
         >
           <ListboxButton
             data-testid="web-search-toggle"
-            className="text-description gap-0.5 border-none bg-transparent px-1 py-0.5 hover:brightness-125"
+            className={`${toolbarIconButtonClass} text-description gap-0.5 bg-transparent hover:brightness-125`}
           >
             {isOn ? (
-              <GlobeAltIconSolid className="h-3.5 w-3.5 brightness-200" />
+              <GlobeAltIconSolid className="block h-3.5 w-3.5 flex-shrink-0 brightness-200" />
             ) : (
-              <GlobeAltIconOutline className="h-3.5 w-3.5" />
+              <GlobeAltIconOutline className="block h-3.5 w-3.5 flex-shrink-0" />
             )}
             {mode === "deep" && <span className="text-[10px]">Deep</span>}
           </ListboxButton>

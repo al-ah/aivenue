@@ -6,6 +6,7 @@ import {
 } from "@heroicons/react/24/outline";
 import type { Editor } from "@tiptap/react";
 import type { RangeInFile } from "core";
+import { modelSupportsImages } from "core/llm/autodetect";
 import {
   forwardRef,
   useContext,
@@ -26,6 +27,7 @@ import {
 } from "../..";
 import { IdeMessengerContext } from "../../../context/IdeMessenger";
 import { useAppSelector } from "../../../redux/hooks";
+import { selectSelectedChatModel } from "../../../redux/slices/configSlice";
 import { setDialogMessage, setShowDialog } from "../../../redux/slices/uiSlice";
 import { fontSize } from "../../../util";
 import FileIcon from "../../FileIcon";
@@ -33,6 +35,10 @@ import SafeImg from "../../SafeImg";
 import AddDocsDialog from "../../dialogs/AddDocsDialog";
 import HeaderButtonWithToolTip from "../../gui/HeaderButtonWithToolTip";
 import { Button } from "../../ui";
+import {
+  getImageMimeTypeForPath,
+  handleImageFileFromPath,
+} from "../TipTapEditor/utils/imageUtils";
 import { NAMED_ICONS } from "../icons";
 import type { ComboBoxItem, ComboBoxItemType } from "../types";
 
@@ -170,6 +176,7 @@ const AtMentionDropdown = forwardRef((props: AtMentionDropdownProps, ref) => {
   const isInAgentMode = useAppSelector(
     (store) => store.session.mode === "agent",
   );
+  const defaultModel = useAppSelector(selectSelectedChatModel);
 
   const [selectedIndex, setSelectedIndex] = useState(0);
 
@@ -375,6 +382,61 @@ const AtMentionDropdown = forwardRef((props: AtMentionDropdownProps, ref) => {
 
     if (item) {
       if (item.type === "file" && item.query) {
+        if (getImageMimeTypeForPath(item.query)) {
+          const supportsImages =
+            !!defaultModel &&
+            modelSupportsImages(
+              defaultModel.provider,
+              defaultModel.model,
+              defaultModel.title,
+              defaultModel.capabilities,
+            );
+          if (!supportsImages) {
+            void ideMessenger.ide.showToast(
+              "warning",
+              "This model does not support images.",
+            );
+            return;
+          }
+
+          // Remove the typed @... text from the editor
+          const { state } = props.editor;
+          const textBefore = state.doc.textBetween(
+            0,
+            state.selection.from,
+            "\n",
+            "\n",
+          );
+          const lastAtIndex = textBefore.lastIndexOf("@");
+          if (lastAtIndex !== -1) {
+            const from = Math.max(
+              0,
+              state.selection.from - (textBefore.length - lastAtIndex),
+            );
+            props.editor.view.dispatch(
+              state.tr.delete(from, state.selection.from).scrollIntoView(),
+            );
+          }
+
+          // Attach image files the same way as uploaded images
+          const filePath = item.query;
+          void handleImageFileFromPath(ideMessenger, filePath).then(
+            (result) => {
+              if (!result || props.editor.isDestroyed) {
+                return;
+              }
+              const [_, dataUrl] = result;
+              const { schema } = props.editor.state;
+              const node = schema.nodes.image.create({ src: dataUrl });
+              props.editor.commands.command(({ tr }) => {
+                tr.insert(0, node);
+                return true;
+              });
+            },
+          );
+          return;
+        }
+
         void isItemTooBig(item.type, item.query).then(
           ([fileExceeds, fileSize]) =>
             handleItemTooBig(fileExceeds, fileSize, item),

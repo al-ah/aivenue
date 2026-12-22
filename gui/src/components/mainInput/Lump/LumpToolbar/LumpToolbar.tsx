@@ -10,6 +10,7 @@ import {
 import { cancelToolCall } from "../../../../redux/slices/sessionSlice";
 import { callToolById } from "../../../../redux/thunks/callToolById";
 import { cancelStream } from "../../../../redux/thunks/cancelStream";
+import { cancelToolCallThunk } from "../../../../redux/thunks/cancelToolCall";
 import { isJetBrains } from "../../../../util";
 import { useMainEditor } from "../../TipTapEditor";
 import { hasValidEditorContent } from "../../TipTapEditor/utils/editorConfig";
@@ -237,7 +238,7 @@ export function LumpToolbar() {
             editor.mainEditor?.commands.focus();
           }
           void dispatch(
-            cancelToolCall({
+            cancelToolCallThunk({
               toolCallId: firstPendingToolCall.toolCallId,
             }),
           );
@@ -283,7 +284,7 @@ export function LumpToolbar() {
             editor.mainEditor?.commands.focus();
           }
           void dispatch(
-            cancelToolCall({
+            cancelToolCallThunk({
               toolCallId: firstPendingToolCall.toolCallId,
             }),
           );

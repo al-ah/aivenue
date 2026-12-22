@@ -342,11 +342,15 @@ class IntelliJIDE(
             fileUtils.saveFile(filepath)
         }
 
-    override suspend fun readFile(filepath: String): String =
-        fileUtils.readFile(filepath)
+    override suspend fun readFile(filepath: String, encoding: String?): String =
+        if (encoding == "base64") {
+            fileUtils.readFileBase64(filepath)
+        } else {
+            fileUtils.readFile(filepath)
+        }
 
     override suspend fun readRangeInFile(filepath: String, range: Range): String {
-        val fullContents = readFile(filepath)
+        val fullContents = readFile(filepath, null)
         val lines = fullContents.lines()
         
         // Safely clamp lines so we don't go out of bounds on the array
