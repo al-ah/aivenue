@@ -281,8 +281,6 @@ export interface Session {
   history: ChatHistoryItem[];
   /** Optional: per-session UI mode (chat/agent/plan/background) */
   mode?: MessageModes;
-  /** Optional: per-session tool permission mode */
-  permissionMode?: ChatPermissionMode;
   /** Optional: per-session sampling temperature override */
   temperature?: number;
   /** Optional: per-session reasoning effort override */
@@ -502,7 +500,7 @@ export interface PromptLog {
 
 export type MessageModes = "chat" | "agent" | "plan" | "background";
 
-export type ChatPermissionMode = "default" | "allowAll";
+export type ChatPermissionMode = "default" | "allowAll" | "auto";
 
 export type ReasoningEffort = "off" | "low" | "medium" | "high";
 

@@ -244,6 +244,17 @@ const TUIChat: React.FC<TUIChatProps> = ({
     onShowStatusMessage: handleShowStatusMessage,
   });
 
+  const approvalId = activePermissionRequest?.requestId;
+  useEffect(() => {
+    if (
+      approvalId &&
+      process.stdout.isTTY &&
+      process.env.AIVENUE_NOTIFICATION_SOUND !== "0"
+    ) {
+      process.stdout.write("\u0007");
+    }
+  }, [approvalId]);
+
   // Update ref after useChat returns
   useEffect(() => {
     resetChatHistoryRef.current = resetChatHistory;

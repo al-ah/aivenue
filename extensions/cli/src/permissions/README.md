@@ -32,7 +32,9 @@ When the AI tries to use a tool with "ask" permission, the system will:
 
 ### 3. Automatic Execution (Allow Policy)
 
-Tools with "allow" permission are executed immediately without user intervention.
+Auto mode keeps explicit rules from flags and permissions.yaml before its
+allow fallback. A terminal security decision can still require confirmation
+or block a command. Headless runs deny commands that require confirmation.
 
 ## Architecture
 

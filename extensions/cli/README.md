@@ -4,6 +4,16 @@ The Aivenue CLI (`aivenue`) is a customizable command line coding agent.
 
 ![Aivenue CLI Demo](./media/demo.gif)
 
+## Tool approvals
+
+The interactive CLI rings the terminal bell when a tool needs approval.
+Set `AIVENUE_NOTIFICATION_SOUND=0` to silence it. Redirected output and
+headless runs stay silent.
+
+`--auto` and explicit allow rules do not override terminal security checks.
+Commands requiring confirmation prompt in interactive mode and are denied
+in headless mode. Blocked commands cannot be approved.
+
 ## Installation
 
 The CLI is not published to npm yet. Build it from source:

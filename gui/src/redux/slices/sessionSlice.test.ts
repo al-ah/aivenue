@@ -14,6 +14,25 @@ const mockUuidv4 = vi.mocked(uuidv4);
 const mockRenderChatMessage = vi.mocked(renderChatMessage);
 const mockAddToolCallDeltaToState = vi.mocked(addToolCallDeltaToState);
 
+it("clears permissions and pending edits when switching sessions", () => {
+  const { actions, reducer } = sessionSlice;
+  const allowed = reducer(undefined, actions.setPermissionMode("allowAll"));
+  const pending = reducer(
+    allowed,
+    actions.updateApplyState({ streamId: "old", status: "done" }),
+  );
+  const saved = {
+    sessionId: "another",
+    title: "Saved",
+    history: [],
+    workspaceDirectory: "",
+    permissionMode: "allowAll",
+  };
+  const restored = reducer(pending, actions.newSession(saved));
+  expect(restored.permissionMode).toBe("default");
+  expect(restored.codeBlockApplyStates.states).toEqual([]);
+});
+
 describe("sessionSlice streamUpdate", () => {
   beforeEach(() => {
     // Reset mocks before each test

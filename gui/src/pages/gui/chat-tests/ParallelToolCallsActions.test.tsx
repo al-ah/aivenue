@@ -1,4 +1,4 @@
-import { act } from "@testing-library/react";
+import { act, waitFor } from "@testing-library/react";
 import { ChatMessage } from "core";
 import { renderWithProviders } from "../../../util/test/render";
 import { sendInputWithMockedResponse } from "../../../util/test/utils";
@@ -6,6 +6,7 @@ import { Chat } from "../Chat";
 import { findAllCurToolCallsByStatus } from "../../../redux/util";
 import { cancelToolCall } from "../../../redux/slices/sessionSlice";
 import { updateConfig } from "../../../redux/slices/configSlice";
+import { mockTools } from "./mockTools";
 
 describe("Parallel Tool Calls - Actions", () => {
   const PARALLEL_TOOL_CALL_RESPONSE: ChatMessage[] = [
@@ -44,8 +45,15 @@ describe("Parallel Tool Calls - Actions", () => {
     const { ideMessenger, store } = await renderWithProviders(<Chat />);
 
     // Mock required responses
-    ideMessenger.responses["tools/evaluatePolicy"] = {
-      policy: "allowedWithPermission",
+    const pendingDuringEvaluation: number[] = [];
+    ideMessenger.responseHandlers["tools/evaluatePolicy"] = async () => {
+      pendingDuringEvaluation.push(
+        findAllCurToolCallsByStatus(
+          store.getState().session.history,
+          "generated",
+        ).length,
+      );
+      return { policy: "allowedWithPermission" };
     };
     ideMessenger.responses["context/getSymbolsForFiles"] = {};
 
@@ -54,6 +62,7 @@ describe("Parallel Tool Calls - Actions", () => {
     store.dispatch(
       updateConfig({
         ...currentConfig,
+        tools: mockTools("read_file", "write_file"),
         selectedModelByRole: {
           ...currentConfig.selectedModelByRole,
           chat: {
@@ -84,10 +93,15 @@ describe("Parallel Tool Calls - Actions", () => {
       PARALLEL_TOOL_CALL_RESPONSE,
     );
 
-    // Wait for streaming to complete
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 500));
+    await waitFor(() => {
+      expect(
+        findAllCurToolCallsByStatus(
+          store.getState().session.history,
+          "generated",
+        ),
+      ).toHaveLength(2);
     });
+    expect(pendingDuringEvaluation).toEqual([0, 0]);
 
     // Verify we have multiple pending tool calls
     let state = store.getState();

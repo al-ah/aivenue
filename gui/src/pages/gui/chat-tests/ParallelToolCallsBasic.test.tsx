@@ -4,6 +4,7 @@ import { renderWithProviders } from "../../../util/test/render";
 import { sendInputWithMockedResponse } from "../../../util/test/utils";
 import { Chat } from "../Chat";
 import { updateConfig } from "../../../redux/slices/configSlice";
+import { mockTools } from "./mockTools";
 
 describe("Parallel Tool Calls - Basic", () => {
   const PARALLEL_TOOL_CALL_RESPONSE: ChatMessage[] = [
@@ -52,6 +53,7 @@ describe("Parallel Tool Calls - Basic", () => {
     store.dispatch(
       updateConfig({
         ...currentConfig,
+        tools: mockTools("read_file", "write_file"),
         selectedModelByRole: {
           ...currentConfig.selectedModelByRole,
           chat: {

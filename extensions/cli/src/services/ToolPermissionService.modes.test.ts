@@ -241,17 +241,19 @@ describe("ToolPermissionService - Mode Functionality", () => {
       ).toBe(true);
     });
 
-    it("should override user permissions in auto mode", () => {
-      // Initialize with user config that excludes tools
+    it("keeps explicit exclusions ahead of the auto-mode fallback", () => {
+      const excluded = ["Write", "Edit", "Bash"];
       service.initializeSync({
-        exclude: ["Write", "Edit", "Bash"],
+        exclude: excluded,
         mode: "auto",
       });
 
       const policies = service.getPermissions().policies;
 
-      // Mode policies should override user config - everything should be allowed
-      expect(policies[0]).toEqual({ tool: "*", permission: "allow" });
+      expect(policies.slice(0, excluded.length)).toEqual(
+        excluded.map((tool) => ({ tool, permission: "exclude" })),
+      );
+      expect(policies.at(-1)).toEqual({ tool: "*", permission: "allow" });
     });
   });
 

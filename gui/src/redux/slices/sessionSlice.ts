@@ -763,6 +763,8 @@ export const sessionSlice = createSlice({
       state.isPruned = false;
       state.contextPercentage = undefined;
       state.autoCompactionNotice = false;
+      state.permissionMode = "default";
+      state.codeBlockApplyStates = { states: [], curIndex: 0 };
 
       if (payload) {
         state.history = payload.history as any;
@@ -783,14 +785,12 @@ export const sessionSlice = createSlice({
         if (payload.mode) {
           state.mode = payload.mode;
         }
-        state.permissionMode = payload.permissionMode ?? "default";
         state.temperature = payload.temperature;
         state.reasoningEffort = payload.reasoningEffort;
       } else {
         state.history = [];
         state.title = NEW_SESSION_TITLE;
         state.id = uuidv4();
-        state.permissionMode = "default";
         state.temperature = undefined;
         state.reasoningEffort = undefined;
       }

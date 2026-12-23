@@ -44,6 +44,8 @@ export class ToolPermissionService
   extends BaseService<ToolPermissionServiceState>
   implements ServiceWithDependencies
 {
+  private runtimeOverrides?: InitializeToolServiceOverrides;
+
   constructor() {
     super("ToolPermissionService", {
       permissions: { policies: [] },
@@ -174,7 +176,14 @@ export class ToolPermissionService
       case "plan":
         return [...PLAN_MODE_POLICIES];
       case "auto":
-        return [...AUTO_MODE_POLICIES];
+        return [
+          ...resolvePermissionPrecedence({
+            commandLineFlags: this.runtimeOverrides,
+            personalSettings: true,
+            useDefaults: false,
+          }),
+          ...AUTO_MODE_POLICIES,
+        ];
       case "normal":
       default:
         // Normal mode uses the more nuanced policy loading
@@ -192,6 +201,7 @@ export class ToolPermissionService
     mcpServiceState?: MCPServiceState,
   ): ToolPermissionServiceState {
     logger.debug("Synchronously initializing ToolPermissionService");
+    this.runtimeOverrides = runtimeOverrides;
 
     // Set mode from overrides or default
     if (runtimeOverrides?.mode) {
@@ -216,7 +226,6 @@ export class ToolPermissionService
       this.currentState.currentMode === "plan" ||
       this.currentState.currentMode === "auto"
     ) {
-      // For plan and auto modes, use ONLY mode policies (absolute override)
       allPolicies = [...modePolicies];
     } else {
       // Normal mode: combine headless + mode policies with user configuration
@@ -310,11 +319,8 @@ export class ToolPermissionService
 
     const modePolicies = this.generateModePolicies();
 
-    // For plan and auto modes, use ONLY mode policies (absolute override)
-    // For normal mode, restore original policies if available
     let allPolicies: ToolPermissionPolicy[];
     if (newMode === "plan" || newMode === "auto") {
-      // Absolute override: ignore all user configuration
       allPolicies = [...modePolicies];
     } else {
       // Normal mode: restore original policies if we have them
@@ -332,14 +338,12 @@ export class ToolPermissionService
           `Restored ${originalNonModePolicies.length} original user policies`,
         );
       } else {
-        // Fallback to existing behavior if no original policies stored
-        const existingPolicies = this.currentState.permissions.policies;
-        const previousModePolicyCount = this.currentState.modePolicyCount || 0;
-        const nonModePolicies =
-          existingPolicies.length > previousModePolicyCount
-            ? existingPolicies.slice(previousModePolicyCount)
-            : [];
-        allPolicies = [...nonModePolicies];
+        allPolicies = resolvePermissionPrecedence({
+          commandLineFlags: this.runtimeOverrides,
+          personalSettings: true,
+          useDefaults: true,
+          isHeadless: this.currentState.isHeadless,
+        });
       }
     }
 

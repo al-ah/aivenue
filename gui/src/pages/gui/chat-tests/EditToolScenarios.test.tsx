@@ -1,5 +1,6 @@
 import { BuiltInToolNames } from "core/tools/builtIn";
 import { updateConfig } from "../../../redux/slices/configSlice";
+import { mockTools } from "./mockTools";
 import { renderWithProviders } from "../../../util/test/render";
 import { Chat } from "../Chat";
 
@@ -85,6 +86,7 @@ test(
     store.dispatch(
       updateConfig({
         ...currentConfig,
+        tools: mockTools(BuiltInToolNames.EditExistingFile),
         selectedModelByRole: {
           ...currentConfig.selectedModelByRole,
           chat: {

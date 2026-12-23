@@ -198,7 +198,13 @@ export function checkToolPermission(
       };
     }
 
-    // Otherwise, user preference wins - return the original base permission
+    if (
+      evaluatedPolicy === "allowedWithPermission" &&
+      basePermission === "allow"
+    ) {
+      return { permission: "ask", matchedPolicy };
+    }
+
     return {
       permission: basePermission,
       matchedPolicy,

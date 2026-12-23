@@ -1,9 +1,20 @@
+import { vi } from "vitest";
+
 import { renderInMode, testBothModes } from "./TUIChat.dualModeHelper.js";
 import { waitForCondition } from "./TUIChat.testHelper.js";
 
+async function renderReadyChat(mode: "local" | "remote") {
+  const chat = renderInMode(mode);
+  await vi.waitFor(() => {
+    expect(chat.stdin.listenerCount("readable")).toBeGreaterThan(0);
+    expect(chat.lastFrame()).toContain("Ask anything");
+  });
+  return chat;
+}
+
 describe("TUIChat - Slash Commands Tests", () => {
   testBothModes("shows slash when user types /", async (mode) => {
-    const { lastFrame, stdin } = renderInMode(mode);
+    const { lastFrame, stdin } = await renderReadyChat(mode);
 
     // Type / to trigger slash command
     stdin.write("/");
@@ -26,8 +37,8 @@ describe("TUIChat - Slash Commands Tests", () => {
     }
   });
 
-  testBothModes("filters slash commands when typing /log", async (mode) => {
-    const { lastFrame, stdin } = renderInMode(mode);
+  testBothModes("filters slash commands when typing /exi", async (mode) => {
+    const { lastFrame, stdin } = await renderReadyChat(mode);
 
     // Type /exi to trigger slash command filtering
     stdin.write("/exi");
@@ -52,7 +63,7 @@ describe("TUIChat - Slash Commands Tests", () => {
   });
 
   testBothModes("handles tab key after slash command", async (mode) => {
-    const { lastFrame, stdin } = renderInMode(mode);
+    const { lastFrame, stdin } = await renderReadyChat(mode);
 
     stdin.write("/exi");
 
@@ -85,7 +96,7 @@ describe("TUIChat - Slash Commands Tests", () => {
   });
 
   testBothModes("shows slash command menu when typing /", async (mode) => {
-    const { lastFrame, stdin } = renderInMode(mode);
+    const { lastFrame, stdin } = await renderReadyChat(mode);
 
     stdin.write("/");
 
@@ -119,7 +130,7 @@ describe("TUIChat - Slash Commands Tests", () => {
   testBothModes(
     "hides slash command dropdown when typing complete command with arguments",
     async (mode) => {
-      const { lastFrame, stdin } = renderInMode(mode);
+      const { lastFrame, stdin } = await renderReadyChat(mode);
 
       // Type a complete command name first
       stdin.write("/title");
@@ -171,7 +182,7 @@ describe("TUIChat - Slash Commands Tests", () => {
   testBothModes(
     "allows Enter key to execute command when dropdown is hidden",
     async (mode) => {
-      const { lastFrame, stdin } = renderInMode(mode);
+      const { lastFrame, stdin } = await renderReadyChat(mode);
 
       stdin.write("/title Test Session");
 

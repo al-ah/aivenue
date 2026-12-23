@@ -14,6 +14,9 @@ describe("ToolPermissionService", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(precedenceResolver.resolvePermissionPrecedence).mockReturnValue(
+      [],
+    );
     service = new ToolPermissionService();
   });
 
@@ -227,6 +230,8 @@ describe("ToolPermissionService", () => {
       service.switchMode("auto");
       expect(service.getCurrentMode()).toBe("auto");
       expect(service.getState().permissions.policies).toEqual([
+        { tool: "UserTool1", permission: "allow" },
+        { tool: "UserTool2", permission: "exclude" },
         { tool: "*", permission: "allow" },
       ]);
 
@@ -348,17 +353,37 @@ describe("ToolPermissionService", () => {
       });
     });
 
-    test("auto mode should completely override user policies", () => {
-      // Initialize with user policies that would exclude tools
+    test("auto mode respects explicit restrictions before its fallback", () => {
+      const restrictions: ToolPermissionPolicy[] = [
+        { tool: "DangerousTool", permission: "exclude" },
+        { tool: "Bash", permission: "ask" },
+      ];
+      vi.mocked(precedenceResolver.resolvePermissionPrecedence).mockReturnValue(
+        restrictions,
+      );
       const state = service.initializeSync({
         mode: "auto",
         exclude: ["DangerousTool"],
       });
 
-      // Auto mode should override and allow everything
+      expect(
+        precedenceResolver.resolvePermissionPrecedence,
+      ).toHaveBeenCalledWith(
+        expect.objectContaining({
+          useDefaults: false,
+          commandLineFlags: expect.objectContaining({
+            exclude: ["DangerousTool"],
+          }),
+        }),
+      );
       expect(state.permissions.policies).toEqual([
+        ...restrictions,
         { tool: "*", permission: "allow" },
       ]);
+      service.switchMode("normal");
+      expect(service.switchMode("auto").permissions.policies).toEqual(
+        state.permissions.policies,
+      );
     });
   });
 

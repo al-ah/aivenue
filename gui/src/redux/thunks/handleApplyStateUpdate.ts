@@ -44,7 +44,35 @@ export const handleApplyStateUpdate = createAsyncThunk<
         void dispatch(exitEdit({}));
       }
     } else {
-      // chat or agent
+      if (applyState.toolCallId) {
+        const state = getState();
+        const pending = selectApplyStateByToolCallId(
+          state,
+          applyState.toolCallId,
+        );
+        if (pending) {
+          if (
+            pending.streamId !== applyState.streamId ||
+            pending.status === "closed" ||
+            (pending.status === "done" && applyState.status !== "closed")
+          ) {
+            return;
+          }
+        } else {
+          // The first update for a tool edit can arrive before a pending state
+          // exists, but stale updates from old sessions must still be ignored.
+          const toolCallState = selectToolCallById(
+            state,
+            applyState.toolCallId,
+          );
+          if (
+            applyState.status === "closed" ||
+            toolCallState?.status !== "calling"
+          ) {
+            return;
+          }
+        }
+      }
       dispatch(updateApplyState(applyState));
 
       if (!applyState.toolCallId && applyState.status === "done") {
@@ -59,11 +87,14 @@ export const handleApplyStateUpdate = createAsyncThunk<
         );
 
         const toolName = toolCallState?.toolCall.function.name;
+        const permissionMode = getState().session.permissionMode;
         const autoAcceptsDiff =
-          getState().session.permissionMode === "allowAll" ||
-          (toolName !== undefined &&
-            getState().ui?.toolSettings?.[toolName] ===
-              "allowedWithoutPermission");
+          toolCallState?.status === "calling" &&
+          (permissionMode === "allowAll" ||
+            permissionMode === "auto" ||
+            (toolName !== undefined &&
+              getState().ui?.toolSettings?.[toolName] ===
+                "allowedWithoutPermission"));
 
         if (applyState.status === "done") {
           if (autoAcceptsDiff) {

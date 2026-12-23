@@ -121,9 +121,6 @@ export class HistoryManager {
     if (session.mode) {
       orderedSession.mode = session.mode;
     }
-    if (session.permissionMode) {
-      orderedSession.permissionMode = session.permissionMode;
-    }
     if (session.temperature !== undefined) {
       orderedSession.temperature = session.temperature;
     }

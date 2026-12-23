@@ -1,5 +1,7 @@
 import { createSelector } from "@reduxjs/toolkit";
 import { Tool } from "core";
+import { applyToolOverrides } from "core/tools/applyToolOverrides";
+import { selectSelectedChatModel } from "../slices/configSlice";
 import { BUILT_IN_GROUP_NAME, BuiltInToolNames } from "core/tools/builtIn";
 import { DEFAULT_TOOL_SETTING } from "../slices/uiSlice";
 import { RootState } from "../store";
@@ -58,5 +60,20 @@ export const selectActiveTools = createSelector(
       );
     }
     return enabledTools;
+  },
+);
+
+export const selectModelTools = createSelector(
+  [selectActiveTools, selectSelectedChatModel],
+  (tools, model) => {
+    if (!model) return [];
+    if (!model.toolOverrides?.length) return tools;
+    const result = applyToolOverrides(tools, model.toolOverrides);
+    for (const error of result.errors) {
+      if (!error.fatal) {
+        console.warn(`Tool override warning: ${error.message}`);
+      }
+    }
+    return result.tools;
   },
 );

@@ -1,5 +1,5 @@
 import { ToolPolicy } from "@aivenue/terminal-security";
-import { Tool, ToolCallState } from "core";
+import type { ChatPermissionMode, Tool, ToolCallState } from "core";
 import { IIdeMessenger } from "../../context/IdeMessenger";
 import { isEditTool } from "../../util/toolCallState";
 import { errorToolCall, updateToolCallOutput } from "../slices/sessionSlice";
@@ -16,25 +16,34 @@ interface EvaluatedPolicy {
  * Evaluates the tool policy for a tool call, including dynamic policy evaluation
  * Note that tool group policies are not considered here because activeTools already excludes disabled groups
  */
-async function evaluateToolPolicy(
+export async function evaluateToolPolicy(
   ideMessenger: IIdeMessenger,
   activeTools: Tool[],
   toolCallState: ToolCallState,
   toolPolicies: ToolPolicies,
+  permissionMode: ChatPermissionMode = "default",
 ): Promise<EvaluatedPolicy> {
-  // allow edit tool calls without permission
-  if (isEditTool(toolCallState.toolCall.function.name)) {
+  const toolName = toolCallState.toolCall.function.name;
+  const tool = activeTools.find(
+    (candidate) => candidate.function.name === toolName,
+  );
+  const configured =
+    toolPolicies[toolName] ?? tool?.defaultToolPolicy ?? DEFAULT_TOOL_SETTING;
+  if (!tool || configured === "disabled") {
+    return { policy: "disabled", toolCallState };
+  }
+  if (isEditTool(toolName)) {
     return { policy: "allowedWithoutPermission", toolCallState };
   }
 
-  const basePolicy =
-    toolPolicies[toolCallState.toolCall.function.name] ??
-    activeTools.find(
-      (tool) => tool.function.name === toolCallState.toolCall.function.name,
-    )?.defaultToolPolicy ??
-    DEFAULT_TOOL_SETTING;
-
-  const toolName = toolCallState.toolCall.function.name;
+  // Both "allowAll" and "auto" ignore per-tool ask/auto settings.
+  // "allowAll" still lets dynamic security checks raise a tool to
+  // allowedWithPermission, while "auto" bypasses those approval prompts too.
+  const bypassConfiguredApproval =
+    permissionMode === "allowAll" || permissionMode === "auto";
+  const basePolicy = bypassConfiguredApproval
+    ? "allowedWithoutPermission"
+    : configured;
   const result = await ideMessenger.request("tools/evaluatePolicy", {
     toolName,
     basePolicy,
@@ -51,11 +60,18 @@ async function evaluateToolPolicy(
   const dynamicPolicy = result.content.policy;
   const displayValue = result.content.displayValue;
 
+  if (permissionMode === "auto") {
+    // Auto ignores approval prompts, but still respects disabled/blocked tools.
+    return {
+      policy:
+        dynamicPolicy === "disabled" ? "disabled" : "allowedWithoutPermission",
+      displayValue,
+      toolCallState,
+    };
+  }
+
   // Ensure dynamic policy cannot be more lenient than base policy
   // Policy hierarchy (most restrictive to least): disabled > allowedWithPermission > allowedWithoutPermission
-  if (basePolicy === "disabled") {
-    return { policy: "disabled", displayValue, toolCallState }; // Cannot override disabled
-  }
   if (
     basePolicy === "allowedWithPermission" &&
     dynamicPolicy === "allowedWithoutPermission"
@@ -66,17 +82,13 @@ async function evaluateToolPolicy(
   return { policy: dynamicPolicy, displayValue, toolCallState };
 }
 
-/*
-    1. Get arg-dependent tool policies from core
-    2. Mark any disabled ones as errored
-    3. Mark others as generated
-*/
 export async function evaluateToolPolicies(
   dispatch: AppThunkDispatch,
   ideMessenger: IIdeMessenger,
   activeTools: Tool[],
   generatedToolCalls: ToolCallState[],
   toolPolicies: ToolPolicies,
+  permissionMode: ChatPermissionMode = "default",
 ): Promise<EvaluatedPolicy[]> {
   // Check if ALL tool calls are auto-approved using dynamic evaluation
   const policyResults = await Promise.all(
@@ -86,6 +98,7 @@ export async function evaluateToolPolicies(
         activeTools,
         toolCallState,
         toolPolicies,
+        permissionMode,
       ),
     ),
   );

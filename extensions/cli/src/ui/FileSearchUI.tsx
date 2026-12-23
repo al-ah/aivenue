@@ -75,11 +75,13 @@ const FileSearchUI: React.FC<FileSearchUIProps> = ({
     }
 
     // Use the FileIndexService's filterFiles method which includes fzf fuzzy matching
+    let cancelled = false;
     const fetchFilteredFiles = async () => {
       try {
         // console.log(`FileSearchUI: Filtering files with "${filter}", total files in state:`, fileIndexServiceState?.files?.length);
         const filteredFiles = await services.fileIndex.filterFiles(filter, 10);
         // console.log(`FileSearchUI: Filtered to ${filteredFiles.length} files`);
+        if (cancelled) return;
         setFiles(filteredFiles);
 
         if (onFilesUpdated) {
@@ -92,11 +94,14 @@ const FileSearchUI: React.FC<FileSearchUIProps> = ({
         if (!errorMessage.includes("search cancelled")) {
           console.error("Error filtering files:", error);
         }
-        setFiles([]);
+        if (!cancelled) setFiles([]);
       }
     };
 
-    fetchFilteredFiles();
+    void fetchFilteredFiles();
+    return () => {
+      cancelled = true;
+    };
   }, [fileIndexServiceState?.files, filter, onFilesUpdated]);
 
   // Handle Ctrl+R to refresh file index

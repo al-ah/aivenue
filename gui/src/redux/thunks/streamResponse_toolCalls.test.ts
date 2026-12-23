@@ -1912,7 +1912,7 @@ describe("streamResponseThunk - tool calls", () => {
       initialState.ui.toolSettings = {
         [terminalName]: "allowedWithoutPermission",
       };
-      initialState.config.config.tools = [grepTool];
+      initialState.config.config.tools = [terminalTool];
       const mockStore = createMockStore(initialState);
 
       const mockIdeMessenger = mockStore.mockIdeMessenger;
@@ -2214,7 +2214,7 @@ describe("streamResponseThunk - tool calls", () => {
       const initialState = getRootStateWithClaude();
       initialState.config.config.tools = [terminalTool];
       initialState.ui.toolSettings = {
-        runTerminalCommand: "allowedWithPermission",
+        [terminalName]: "allowedWithPermission",
       };
       const mockStoreWithTerminalTool = createMockStore(initialState);
 
@@ -2269,7 +2269,7 @@ describe("streamResponseThunk - tool calls", () => {
                 id: "tool-call-eval",
                 type: "function",
                 function: {
-                  name: "runTerminalCommand",
+                  name: terminalName,
                   arguments: JSON.stringify({ command: 'eval "echo hello"' }),
                 },
               },
@@ -2286,7 +2286,16 @@ describe("streamResponseThunk - tool calls", () => {
 
       mockTerminalIdeMessenger.llmStreamChat = vi
         .fn()
-        .mockImplementation(() => mockStreamWithEvalCommand());
+        .mockImplementationOnce(() => mockStreamWithEvalCommand())
+        .mockImplementation(async function* () {
+          yield [{ role: "assistant", content: "The command was blocked." }];
+          return {
+            prompt: "Run eval command",
+            completion: "The command was blocked.",
+            modelProvider: "anthropic",
+            modelTitle: "Claude 3.5 Sonnet",
+          };
+        });
       const requestSpy = vi.spyOn(mockTerminalIdeMessenger, "request");
 
       // Execute thunk
@@ -2309,6 +2318,7 @@ describe("streamResponseThunk - tool calls", () => {
       );
 
       expect(evalToolCall).toBeDefined();
+      expect(numCalls).toBe(1);
 
       // The tool call should have an errored status (not "generated")
       expect(evalToolCall?.status).toBe("errored");

@@ -253,7 +253,6 @@ export const saveCurrentSession = createAsyncThunk<
       workspaceDirectory: window.workspacePaths?.[0] || "",
       history: session.history,
       mode: session.mode,
-      permissionMode: session.permissionMode,
       temperature: session.temperature,
       reasoningEffort: session.reasoningEffort,
       chatModelTitle: selectedChatModel?.title ?? null,

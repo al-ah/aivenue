@@ -140,14 +140,14 @@ function normalizePath(value: string): string {
   return value.replace(/\\/g, "/").toLowerCase();
 }
 
-function getItemFilePath(item: ContextSubmenuItemWithProvider): string {
+export function getItemFilePath(item: ContextSubmenuItemWithProvider): string {
   const relativePath = (item.metadata as { relativePath?: string } | undefined)
     ?.relativePath;
   if (typeof relativePath === "string" && relativePath.trim()) {
-    return normalizePath(relativePath);
+    return relativePath.replace(/\\/g, "/");
   }
   const fallback = `${item.description ?? ""}/${item.title}`;
-  return normalizePath(fallback.replace(/^\/+/, ""));
+  return fallback.replace(/\\/g, "/").replace(/^\/+/, "");
 }
 
 function splitCamelCase(value: string): string[] {

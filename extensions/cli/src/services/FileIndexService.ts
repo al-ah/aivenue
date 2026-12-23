@@ -206,7 +206,7 @@ export class FileIndexService extends BaseService<FileIndexServiceState> {
 
   private rebuildFzf(files: FileItem[]): void {
     this.fzf = new AsyncFzf(files, {
-      selector: (item: FileItem) => item.path,
+      selector: (item: FileItem) => item.path.replace(/\\/g, "/"),
       casing: "case-insensitive",
     });
   }
@@ -250,7 +250,14 @@ export class FileIndexService extends BaseService<FileIndexServiceState> {
       this.rebuildFzf(files);
     }
 
-    const results = await this.fzf!.find(filterText);
+    const query = filterText.replace(/\\/g, "/");
+    const matches: FzfResultItem<FileItem>[] = await this.fzf!.find(query);
+    const folder = "/" + query.toLowerCase().replace(/^\/+/, "");
+    const results = query.endsWith("/")
+      ? matches.filter(({ item }) =>
+          ("/" + item.path.replace(/\\/g, "/").toLowerCase()).includes(folder),
+        )
+      : matches;
     return results.slice(0, limit).map((entry: FzfResultItem<FileItem>) => ({
       path: entry.item.path,
       displayName: entry.item.displayName,

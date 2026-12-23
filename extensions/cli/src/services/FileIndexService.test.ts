@@ -40,6 +40,19 @@ describe("FileIndexService", () => {
     }
   });
 
+  it("matches complete folder segments with either path separator", async () => {
+    vi.spyOn(service, "getFiles").mockReturnValue(
+      ["src/UserSettings.ts", "mysrc/Other.ts"].map((path) => ({
+        path,
+        displayName: path,
+      })),
+    );
+    expect(
+      (await service.filterFiles("src\\")).map((item) => item.path),
+    ).toEqual(["src/UserSettings.ts"]);
+    expect(await service.filterFiles("sr/")).toEqual([]);
+  });
+
   it("should initialize and index files", async () => {
     // Create test files
     fs.writeFileSync("test.js", 'console.log("test");');

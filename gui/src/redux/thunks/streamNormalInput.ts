@@ -10,8 +10,8 @@ import { getRuleId } from "core/llm/rules/getSystemMessageWithRules";
 import { ToCoreProtocol } from "core/protocol";
 import { renderChatMessage } from "core/util/messageContent";
 import { DEEP_RESEARCH_INSTRUCTIONS } from "core/llm/webSearchModes";
-import { BUILT_IN_GROUP_NAME, BuiltInToolNames } from "core/tools/builtIn";
-import { selectActiveTools } from "../selectors/selectActiveTools";
+import { BuiltInToolNames } from "core/tools/builtIn";
+import { selectModelTools } from "../selectors/selectActiveTools";
 import { selectSelectedChatModel } from "../slices/configSlice";
 import {
   abortStream,
@@ -34,15 +34,11 @@ import { ThunkApiType } from "../store";
 import { constructMessages } from "../util/constructMessages";
 
 import { modelSupportsNativeTools } from "core/llm/toolSupport";
-import { applyToolOverrides } from "core/tools/applyToolOverrides";
 import { addSystemMessageToolsToSystemMessage } from "core/tools/systemMessageTools/buildToolsSystemMessage";
 import { interceptSystemToolCalls } from "core/tools/systemMessageTools/interceptSystemToolCalls";
 import { SystemMessageToolCodeblocksFramework } from "core/tools/systemMessageTools/toolCodeblocks";
 
-import {
-  selectCurrentToolCalls,
-  selectPendingToolCalls,
-} from "../selectors/selectToolCalls";
+import { selectCurrentToolCalls } from "../selectors/selectToolCalls";
 import {
   playApprovalSound,
   playCompletionSound,
@@ -166,20 +162,7 @@ export const streamNormalInput = createAsyncThunk<
       throw new Error("No chat model selected");
     }
 
-    // Get tools and apply model-level overrides (disabled, description, etc.)
-    let activeTools = selectActiveTools(state);
-    if (selectedChatModel.toolOverrides?.length) {
-      const { tools: overriddenTools, errors } = applyToolOverrides(
-        activeTools,
-        selectedChatModel.toolOverrides,
-      );
-      activeTools = overriddenTools;
-      for (const error of errors) {
-        if (!error.fatal) {
-          console.warn(`Tool override warning: ${error.message}`);
-        }
-      }
-    }
+    const activeTools = selectModelTools(state);
 
     // Use the centralized selector to determine if system message tools should be used
     const useNativeTools = state.config.config.experimental
@@ -560,74 +543,82 @@ export const streamNormalInput = createAsyncThunk<
       }
     }
 
-    // Tool call sequence:
-    // 1. Mark generating tool calls as generated
-    const state1 = getState();
-    if (streamAborter.signal.aborted || !state1.session.isStreaming) {
+    const current = getState();
+    if (streamAborter.signal.aborted || !current.session.isStreaming) {
       return;
     }
-    const originalToolCalls = selectCurrentToolCalls(state1);
+    const originalToolCalls = selectCurrentToolCalls(current);
     const generatingCalls = originalToolCalls.filter(
-      (tc) => tc.status === "generating",
+      (call) => call.status === "generating",
     );
-    for (const { toolCallId } of generatingCalls) {
-      dispatch(
-        setToolGenerated({
-          toolCallId,
-          tools: state1.config.config.tools,
-        }),
-      );
-    }
+    await preprocessToolCalls(dispatch, extra.ideMessenger, generatingCalls);
 
-    // 2. Pre-process args to catch invalid args before checking policies
-    const state2 = getState();
-    if (streamAborter.signal.aborted || !state2.session.isStreaming) {
+    const beforePolicy = getState();
+    if (streamAborter.signal.aborted || !beforePolicy.session.isStreaming) {
       return;
     }
-    const generatedCalls2 = selectPendingToolCalls(state2);
-    await preprocessToolCalls(dispatch, extra.ideMessenger, generatedCalls2);
+    const candidates = selectCurrentToolCalls(beforePolicy).filter(
+      (call) => call.status === "generating",
+    );
 
     // Stop if the model keeps requesting the exact same tool call
-    const state2b = getState();
-    if (streamAborter.signal.aborted || !state2b.session.isStreaming) {
-      return;
-    }
     if (
-      state2b.config.config.ui?.loopGuardToolCalls !== false &&
-      findRepeatedToolCall(state2b.session.history)
+      beforePolicy.config.config.ui?.loopGuardToolCalls !== false &&
+      findRepeatedToolCall(beforePolicy.session.history)
     ) {
       dispatch(setInlineErrorMessage("tool-loop"));
       await dispatch(cancelStream());
       return;
     }
 
-    // 3. Security check: evaluate updated policies based on args
-    const state3 = getState();
-    if (streamAborter.signal.aborted || !state3.session.isStreaming) {
-      return;
-    }
-    const generatedCalls3 = selectPendingToolCalls(state3);
-    const toolPolicies = state3.ui.toolSettings;
+    const snapshotPermissionMode =
+      beforePolicy.session.permissionMode ?? "default";
     const policies = await evaluateToolPolicies(
       dispatch,
       extra.ideMessenger,
       activeTools,
-      generatedCalls3,
-      toolPolicies,
+      candidates,
+      beforePolicy.ui.toolSettings,
+      snapshotPermissionMode,
     );
-    // "Allow all" in this chat runs tools that would otherwise ask for approval
-    const effectivePolicies =
-      state3.session.permissionMode === "allowAll"
-        ? policies.map((result) =>
-            result.policy === "allowedWithPermission"
-              ? { ...result, policy: "allowedWithoutPermission" as const }
-              : result,
-          )
-        : policies;
-    const autoApprovedPolicies = effectivePolicies.filter(
+    const checked = getState();
+    if (streamAborter.signal.aborted || !checked.session.isStreaming) {
+      return;
+    }
+    const activePermissionMode = checked.session.permissionMode ?? "default";
+    if (snapshotPermissionMode !== activePermissionMode) {
+      for (const result of policies) {
+        if (result.policy !== "allowedWithoutPermission") continue;
+        if (
+          activePermissionMode === "default" ||
+          (snapshotPermissionMode === "auto" &&
+            activePermissionMode === "allowAll")
+        ) {
+          result.policy = "allowedWithPermission";
+        }
+      }
+      if (activePermissionMode === "auto") {
+        for (const result of policies) {
+          if (result.policy === "allowedWithPermission") {
+            result.policy = "allowedWithoutPermission";
+          }
+        }
+      }
+    }
+    for (const { policy, toolCallState } of policies) {
+      if (policy !== "disabled") {
+        dispatch(
+          setToolGenerated({
+            toolCallId: toolCallState.toolCallId,
+            tools: activeTools,
+          }),
+        );
+      }
+    }
+    const autoApprovedPolicies = policies.filter(
       ({ policy }) => policy === "allowedWithoutPermission",
     );
-    const needsApprovalPolicies = effectivePolicies.filter(
+    const needsApprovalPolicies = policies.filter(
       ({ policy }) => policy === "allowedWithPermission",
     );
 
@@ -635,59 +626,36 @@ export const streamNormalInput = createAsyncThunk<
     if (originalToolCalls.length === 0) {
       dispatch(setInactive());
       playCompletionSound(notificationSoundEnabled);
-    } else if (needsApprovalPolicies.length > 0) {
-      playApprovalSound(notificationSoundEnabled);
+    } else {
+      if (needsApprovalPolicies.length > 0) {
+        // Only tools that wait for user approval play a sound
+        playApprovalSound(notificationSoundEnabled);
+      }
 
-      const builtInReadonlyAutoApproved = autoApprovedPolicies.filter(
-        ({ toolCallState }) =>
-          toolCallState.tool?.group === BUILT_IN_GROUP_NAME &&
-          toolCallState.tool?.readonly,
-      );
-
-      if (builtInReadonlyAutoApproved.length > 0) {
+      if (autoApprovedPolicies.length > 0) {
         const state4 = getState();
         if (streamAborter.signal.aborted || !state4.session.isStreaming) {
           return;
         }
+        // Run every auto-approved call, even when other calls in this batch
+        // still need approval. Otherwise edits and safe actions are dropped
+        // and the chat stops halfway.
         await Promise.all(
-          builtInReadonlyAutoApproved.map(async ({ toolCallState }) => {
-            unwrapResult(
-              await dispatch(
-                callToolById({
-                  toolCallId: toolCallState.toolCallId,
-                  isAutoApproved: true,
-                  depth: depth + 1,
-                }),
-              ),
-            );
-          }),
+          autoApprovedPolicies.map(
+            async ({ toolCallState: { toolCallId } }) => {
+              unwrapResult(
+                await dispatch(
+                  callToolById({
+                    toolCallId,
+                    isAutoApproved: true,
+                    depth: depth + 1,
+                  }),
+                ),
+              );
+            },
+          ),
         );
-      }
-
-      dispatch(setInactive());
-    } else {
-      // auto stream cases increase thunk depth by 1 for debugging
-      const state4 = getState();
-      const generatedCalls4 = selectPendingToolCalls(state4);
-      if (streamAborter.signal.aborted || !state4.session.isStreaming) {
-        return;
-      }
-      if (generatedCalls4.length > 0) {
-        playApprovalSound(notificationSoundEnabled);
-        await Promise.all(
-          generatedCalls4.map(async ({ toolCallId }) => {
-            unwrapResult(
-              await dispatch(
-                callToolById({
-                  toolCallId,
-                  isAutoApproved: true,
-                  depth: depth + 1,
-                }),
-              ),
-            );
-          }),
-        );
-      } else {
+      } else if (needsApprovalPolicies.length === 0) {
         for (const { toolCallId } of originalToolCalls) {
           unwrapResult(
             await dispatch(
@@ -697,6 +665,14 @@ export const streamNormalInput = createAsyncThunk<
               }),
             ),
           );
+        }
+      }
+
+      if (needsApprovalPolicies.length > 0) {
+        // Keep pending approval tools visible instead of showing a spinner.
+        const state5 = getState();
+        if (!streamAborter.signal.aborted && state5.session.isStreaming) {
+          dispatch(setInactive());
         }
       }
     }

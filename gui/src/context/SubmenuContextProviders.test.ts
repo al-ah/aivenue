@@ -1,9 +1,20 @@
 import { describe, expect, test } from "vitest";
-import { isFilePathMatch } from "./SubmenuContextProviders";
+import { getItemFilePath, isFilePathMatch } from "./SubmenuContextProviders";
 
 const FILE_PATH = "gui/src/components/mainInput/AtMentionDropdown/index.tsx";
 
 describe("isFilePathMatch", () => {
+  it("preserves camel-case boundaries from indexed metadata", () => {
+    const path = getItemFilePath({
+      id: "file",
+      providerTitle: "file",
+      title: "UserSettings.tsx",
+      description: "src",
+      metadata: { relativePath: "src\\UserSettings.tsx" },
+    });
+    expect(isFilePathMatch(path, "settings")).toBe(true);
+  });
+
   test("matches by folder name", () => {
     expect(isFilePathMatch(FILE_PATH, "AtMentionDropdown")).toBe(true);
     expect(isFilePathMatch(FILE_PATH, "components")).toBe(true);

@@ -78,6 +78,11 @@ describe("handleApplyStateUpdate", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(selectApplyStateByToolCallId).mockReturnValue({
+      streamId: "chat-stream",
+      status: "streaming",
+      toolCallId: "test-tool-call",
+    });
     mockDispatch = vi.fn();
     mockGetState = vi.fn();
     mockExtra = {
@@ -173,6 +178,66 @@ describe("handleApplyStateUpdate", () => {
 
     beforeEach(() => {
       vi.mocked(findToolCallById).mockReturnValue(toolCallState);
+    });
+
+    it("ignores an old stream even if this session allows edits", async () => {
+      mockGetState.mockReturnValue({
+        session: { history: [], permissionMode: "allowAll" },
+      });
+      await handleApplyStateUpdate({ ...applyState, streamId: "old" })(
+        mockDispatch,
+        mockGetState,
+        mockExtra,
+      );
+      expect(mockExtra.ideMessenger.post).not.toHaveBeenCalled();
+      expect(updateApplyState).not.toHaveBeenCalled();
+    });
+
+    it("accepts a matching active edit in allow-all mode", async () => {
+      mockGetState.mockReturnValue({
+        session: { history: [], permissionMode: "allowAll" },
+      });
+      await handleApplyStateUpdate(applyState)(
+        mockDispatch,
+        mockGetState,
+        mockExtra,
+      );
+      expect(mockExtra.ideMessenger.post).toHaveBeenCalledWith("acceptDiff", {
+        streamId: applyState.streamId,
+        filepath: applyState.filepath,
+      });
+    });
+
+    it("accepts a matching active edit in auto mode", async () => {
+      mockGetState.mockReturnValue({
+        session: { history: [], permissionMode: "auto" },
+      });
+      await handleApplyStateUpdate(applyState)(
+        mockDispatch,
+        mockGetState,
+        mockExtra,
+      );
+      expect(mockExtra.ideMessenger.post).toHaveBeenCalledWith("acceptDiff", {
+        streamId: applyState.streamId,
+        filepath: applyState.filepath,
+      });
+    });
+
+    it("records the first edit update before a pending state exists", async () => {
+      vi.mocked(selectApplyStateByToolCallId).mockReturnValue(undefined);
+      vi.mocked(selectToolCallById).mockReturnValue(toolCallState);
+      mockGetState.mockReturnValue({
+        session: { history: [], permissionMode: "auto" },
+        config: { config: {} },
+        ui: { toolSettings: {} },
+      });
+      await handleApplyStateUpdate({
+        ...applyState,
+        status: "streaming",
+      })(mockDispatch, mockGetState, mockExtra);
+      expect(updateApplyState).toHaveBeenCalledWith(
+        expect.objectContaining({ status: "streaming" }),
+      );
     });
 
     it("defaults to enabled when the setting is not set", async () => {
@@ -357,7 +422,8 @@ describe("handleApplyStateUpdate", () => {
       expect(streamResponseAfterToolCall).not.toHaveBeenCalled();
     });
 
-    it("should handle closure when no apply state found", async () => {
+    it("ignores closure when no apply state is registered", async () => {
+      vi.mocked(selectApplyStateByToolCallId).mockReturnValue(undefined);
       const toolCallState: ToolCallState = {
         toolCallId: "test-tool-call",
         status: "done",
@@ -386,9 +452,7 @@ describe("handleApplyStateUpdate", () => {
       const thunk = handleApplyStateUpdate(applyState);
       await thunk(mockDispatch, mockGetState, mockExtra);
 
-      expect(acceptToolCall).toHaveBeenCalledWith({
-        toolCallId: "test-tool-call",
-      });
+      expect(acceptToolCall).not.toHaveBeenCalled();
     });
   });
 

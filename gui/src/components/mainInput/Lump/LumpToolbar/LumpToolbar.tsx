@@ -26,7 +26,7 @@ import { TtsActiveToolbar } from "./TtsActiveToolbar";
 // Keyboard shortcut detection utilities
 const isMetaEnter = (event: KeyboardEvent) => {
   const metaKey = event.metaKey || event.ctrlKey;
-  return metaKey && event.key === "Enter";
+  return metaKey && !event.shiftKey && event.key === "Enter";
 };
 
 const isMetaShiftEnter = (event: KeyboardEvent) => {
@@ -76,6 +76,15 @@ const isTerminalCommand = (toolCallState: any) => {
     BuiltInToolNames.RunTerminalCommand
   );
 };
+
+export function isApprovalKeyTarget(event: KeyboardEvent, editor: HTMLElement) {
+  return (
+    !event.defaultPrevented &&
+    !event.repeat &&
+    !event.isComposing &&
+    event.target === editor
+  );
+}
 
 export function LumpToolbar() {
   const dispatch = useAppDispatch();
@@ -163,23 +172,11 @@ export function LumpToolbar() {
     return !!document.querySelector("#tippy-js-div [data-state='visible']");
   };
 
-  const isOtherEditableTarget = (event: KeyboardEvent) => {
-    const target = event.target as HTMLElement | null;
-    if (!target) {
-      return false;
-    }
-    if (target.closest("input, textarea")) {
-      return true;
-    }
-    const editable = target.closest("[contenteditable='true']");
-    if (editable) {
-      const mainDom = editor.mainEditor?.view.dom;
-      if (!mainDom || !mainDom.contains(editable)) {
-        return true;
-      }
-    }
-    return false;
-  };
+  const canApprove = (event: KeyboardEvent) =>
+    (!event.altKey || (jetbrains && event.key === "Backspace")) &&
+    !isDropdownOpen() &&
+    !!editor.mainEditor?.isFocused &&
+    isApprovalKeyTarget(event, editor.mainEditor.view.dom);
 
   const acceptPendingDiffs = () => {
     for (const { filepath = "", streamId } of pendingApplyStates) {
@@ -211,7 +208,7 @@ export function LumpToolbar() {
 
     // Enter and Escape work when the chat input is empty
     const handlePlainKeyShortcuts = (event: KeyboardEvent) => {
-      if (isDropdownOpen() || isOtherEditableTarget(event)) {
+      if (!canApprove(event)) {
         return;
       }
       if (!isMainInputEmpty()) {
@@ -251,6 +248,15 @@ export function LumpToolbar() {
     };
 
     const handleToolCallKeyboardShortcuts = (event: KeyboardEvent) => {
+      if (
+        !canApprove(event) &&
+        !(
+          hasRunningTerminalCommand &&
+          isCancelToolCallShortcut(event, jetbrains)
+        )
+      ) {
+        return;
+      }
       if (isMetaShiftEnter(event) && pendingApplyStates.length > 0) {
         event.preventDefault();
         event.stopPropagation();
