@@ -12,7 +12,11 @@ const { aivenueDir } = require("./utils");
 
 async function generateConfigYamlSchema() {
   process.chdir(path.join(aivenueDir, "packages", "config-yaml"));
-  execCmdSync("npm install");
+  if (process.env.AIVENUE_SKIP_NPM_INSTALL === "1") {
+    console.log("[info] Skipping config-yaml npm install (offline build)");
+  } else {
+    execCmdSync("npm install");
+  }
   execCmdSync("npm run build");
   execCmdSync("npm run generate-schema");
   fs.copyFileSync(

@@ -57,6 +57,7 @@ export const readFileRangeTool: Tool = {
     const resolvedPath = await resolveInputPath(ide, filepath);
 
     return {
+      ...args,
       resolvedPath,
     };
   },

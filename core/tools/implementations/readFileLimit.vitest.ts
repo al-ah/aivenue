@@ -7,6 +7,7 @@ vi.mock("../../llm/countTokens", () => ({
 }));
 import {
   fitFileToHalfOfContext,
+  limitReadFileContent,
   throwIfFileExceedsHalfOfContext,
 } from "./readFileLimit";
 
@@ -41,5 +42,76 @@ describe("fitFileToHalfOfContext", () => {
     await expect(
       throwIfFileExceedsHalfOfContext("a.ts", bigFile, model),
     ).rejects.toThrow(/set contextLength/);
+  });
+});
+
+const manyLines = Array.from({ length: 500 }, (_, i) => `line ${i + 1}`).join(
+  "\n",
+);
+
+describe("limitReadFileContent", () => {
+  it("returns a small file unchanged", async () => {
+    expect(
+      await limitReadFileContent("a.ts", "hello\nworld", model, {
+        chunked: true,
+        chunkLines: 200,
+        contextLimit: true,
+      }),
+    ).toBe("hello\nworld");
+  });
+
+  it("returns the first chunk and tells the model the next offset", async () => {
+    const result = await limitReadFileContent("a.ts", manyLines, null, {
+      chunked: true,
+      chunkLines: 200,
+    });
+    expect(result).toContain("line 1");
+    expect(result).toContain("line 200");
+    expect(result).toContain("showing lines 1-200 of 500");
+    expect(result).toContain("read_file again with offset=201");
+    expect(result.split("\n\n[read_file:")[0].split("\n")).toHaveLength(200);
+  });
+
+  it("supports offset and caps the limit to the chunk size", async () => {
+    const result = await limitReadFileContent("a.ts", manyLines, null, {
+      chunked: true,
+      chunkLines: 200,
+      offset: 201,
+      limit: 500,
+    });
+    expect(result).toContain("line 201");
+    expect(result).toContain("line 400");
+    expect(result).toContain("showing lines 201-400 of 500");
+    expect(result).toContain("offset=401");
+    expect(result.split("\n\n[read_file:")[0].split("\n")).toHaveLength(200);
+  });
+
+  it("still fits a chunk in half of the model context", async () => {
+    const result = await limitReadFileContent("a.ts", bigFile, model, {
+      chunked: true,
+      chunkLines: 400,
+      contextLimit: true,
+    });
+    expect(result).toContain("showing lines 1-");
+    expect(result).toContain("half of the model's context window");
+    const content = result.split("\n\n[read_file:")[0];
+    expect(await countTokensAsync(content, model.title)).toBeLessThanOrEqual(
+      800,
+    );
+  });
+
+  it("keeps the original whole-file behavior when chunks are off", async () => {
+    expect(
+      await limitReadFileContent("a.ts", bigFile, model, {
+        chunked: false,
+        contextLimit: true,
+      }),
+    ).toBe(await fitFileToHalfOfContext("a.ts", bigFile, model));
+    expect(
+      await limitReadFileContent("a.ts", bigFile, model, {
+        chunked: false,
+        contextLimit: false,
+      }),
+    ).toBe(bigFile);
   });
 });

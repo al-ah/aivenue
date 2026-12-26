@@ -13,8 +13,8 @@ import { Listbox, ListboxButton, ListboxOption, ListboxOptions } from "./ui";
 
 const MODE_LABELS: Record<ChatPermissionMode, string> = {
   default: "Default permissions",
+  auto: "Skip Ask First",
   allowAll: "Allow all",
-  auto: "Auto",
 };
 
 export function PermissionModeSelect() {
@@ -41,12 +41,12 @@ export function PermissionModeSelect() {
             isElevated ? "text-warning" : ""
           }`}
         >
-          {permissionMode === "auto" ? (
+          {permissionMode === "allowAll" ? (
             <RocketLaunchIcon
               className="block h-3.5 w-3.5 flex-shrink-0 brightness-200"
               aria-hidden="true"
             />
-          ) : permissionMode === "allowAll" ? (
+          ) : permissionMode === "auto" ? (
             <BoltIcon
               className="block h-3.5 w-3.5 flex-shrink-0 brightness-200"
               aria-hidden="true"
@@ -72,14 +72,32 @@ export function PermissionModeSelect() {
                 )}
               </div>
               <span className="text-description-muted text-2xs">
-                Ask when approval settings require it
+                Follow the per-tool approval settings.
+              </span>
+            </div>
+          </ListboxOption>
+          <ListboxOption value="auto">
+            <div className="flex flex-col gap-0.5">
+              <div className="flex items-center gap-1.5">
+                <BoltIcon
+                  className="h-3 w-3 flex-shrink-0"
+                  aria-hidden="true"
+                />
+                <span>Skip Ask First</span>
+                {permissionMode === "auto" && (
+                  <CheckIcon className="ml-auto h-3 w-3" />
+                )}
+              </div>
+              <span className="text-description-muted text-2xs">
+                Run tools set to Ask First without asking. Risky commands and
+                files outside the workspace still need approval.
               </span>
             </div>
           </ListboxOption>
           <ListboxOption value="allowAll">
             <div className="flex flex-col gap-0.5">
               <div className="flex items-center gap-1.5">
-                <BoltIcon
+                <RocketLaunchIcon
                   className="h-3 w-3 flex-shrink-0"
                   aria-hidden="true"
                 />
@@ -89,26 +107,8 @@ export function PermissionModeSelect() {
                 )}
               </div>
               <span className="text-description-muted text-2xs">
-                Auto-approve pending and new tools and edits in this chat.
-                Security checks still apply.
-              </span>
-            </div>
-          </ListboxOption>
-          <ListboxOption value="auto">
-            <div className="flex flex-col gap-0.5">
-              <div className="flex items-center gap-1.5">
-                <RocketLaunchIcon
-                  className="h-3 w-3 flex-shrink-0"
-                  aria-hidden="true"
-                />
-                <span>Auto</span>
-                {permissionMode === "auto" && (
-                  <CheckIcon className="ml-auto h-3 w-3" />
-                )}
-              </div>
-              <span className="text-description-muted text-2xs">
-                Ignore per-tool approval settings and run tools without asking.
-                Disabled or blocked tools stay blocked.
+                Run every enabled tool without asking, even risky commands and
+                files outside the workspace. Excluded tools stay off.
               </span>
             </div>
           </ListboxOption>

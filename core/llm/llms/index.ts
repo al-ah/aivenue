@@ -159,6 +159,7 @@ export async function llmFromDescription(
   ideSettings: IdeSettings,
   llmLogger: ILLMLogger,
   completionOptions?: BaseCompletionOptions,
+  defaultMaxTokensPercent?: number,
 ): Promise<BaseLLM | undefined> {
   const cls = LLMClasses.find((llm) => llm.providerName === desc.provider);
 
@@ -198,9 +199,14 @@ export async function llmFromDescription(
     basePlanSystemMessage: baseChatSystemMessage,
     baseAgentSystemMessage: baseChatSystemMessage,
     logger: llmLogger,
+    defaultMaxTokensPercent,
   };
 
-  return new cls(options);
+  const llm = new cls(options);
+  if (typeof (llm as BaseLLM).refreshModelMetadata === "function") {
+    await llm.refreshModelMetadata();
+  }
+  return llm;
 }
 
 export function llmFromProviderAndOptions(

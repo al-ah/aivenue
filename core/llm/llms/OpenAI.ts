@@ -337,20 +337,20 @@ class OpenAI extends BaseLLM {
     if (!isLocal && !isOpenAiReasoning) {
       return;
     }
+    const withEffort = body as Omit<
+      ChatCompletionCreateParams,
+      "reasoning_effort"
+    > & { reasoning_effort?: string };
     if (effort === "off") {
       // Local servers already receive enable_thinking:false above. OpenAI
       // reasoning models cannot fully disable reasoning, so use the lowest
       // effort instead of silently falling back to medium.
       if (isOpenAiReasoning) {
-        (
-          body as ChatCompletionCreateParams & { reasoning_effort?: string }
-        ).reasoning_effort = "minimal";
+        withEffort.reasoning_effort = "minimal";
       }
       return;
     }
-    (
-      body as ChatCompletionCreateParams & { reasoning_effort?: string }
-    ).reasoning_effort = effort;
+    withEffort.reasoning_effort = effort;
   }
 
   protected _convertArgs(
@@ -420,7 +420,9 @@ class OpenAI extends BaseLLM {
       temperature: options.temperature ?? null,
       top_p: options.topP ?? null,
       reasoning: {
-        effort: reasoningEffort,
+        effort: reasoningEffort as NonNullable<
+          ResponseCreateParamsBase["reasoning"]
+        >["effort"],
         summary: "auto",
       },
       include: ["reasoning.encrypted_content"],
@@ -776,6 +778,68 @@ class OpenAI extends BaseLLM {
     });
     for await (const chunk of streamSse(resp)) {
       yield chunk.choices[0].delta.content;
+    }
+  }
+
+  private static parsePositiveInt(value: unknown): number | undefined {
+    const n =
+      typeof value === "string"
+        ? Number.parseInt(value, 10)
+        : typeof value === "number"
+          ? value
+          : NaN;
+    if (!Number.isFinite(n) || n <= 0) {
+      return undefined;
+    }
+    return Math.floor(n);
+  }
+
+  /**
+   * Read context length and completion limit from the server's /models
+   * response. Local OpenAI-compatible servers (llama.cpp, Strata, LM Studio,
+   * vLLM...) report them as non-standard fields on each model entry.
+   */
+  async refreshModelMetadata(): Promise<void> {
+    if (this.model === "AUTODETECT") return;
+    if (this.userSetContextLength && this.userSetMaxTokens) return;
+    if (!this.apiBase) return;
+    try {
+      if (new URL(this.apiBase).host === "api.openai.com") return;
+    } catch {
+      return;
+    }
+    try {
+      const response = await this.fetch(this._getEndpoint("models"), {
+        method: "GET",
+        headers: this._getHeaders(),
+        signal: AbortSignal.timeout(4000),
+      });
+      if (!response.ok) return;
+      const data = await response.json();
+      const models: any[] = Array.isArray(data) ? data : (data?.data ?? []);
+      const info = models.find((m: any) => m && m.id === this.model);
+      if (!info) return;
+      const parse = OpenAI.parsePositiveInt;
+      const meta = info.meta ?? {};
+      this.applyRemoteModelMetadata({
+        contextLength:
+          parse(info.loaded_context_length) ??
+          parse(info.context_length) ??
+          parse(info.max_context_length) ??
+          parse(info.max_model_len) ??
+          parse(meta.n_ctx) ??
+          parse(info.n_ctx),
+        maxCompletionTokens:
+          parse(info.max_completion_tokens) ??
+          parse(info.max_output_tokens) ??
+          parse(info.top_provider?.max_completion_tokens) ??
+          parse(info.maxTokens),
+      });
+    } catch (e: any) {
+      // Server may not support /models; keep config and default values.
+      console.warn(
+        `Could not read model metadata from ${this.apiBase}: ${e?.message ?? e}`,
+      );
     }
   }
 

@@ -2,6 +2,7 @@ import { useContext } from "react";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { useAppDispatch, useAppSelector } from "../../redux/hooks";
 import { setInlineErrorMessage } from "../../redux/slices/sessionSlice";
+import { continueAfterToolLoop } from "../../redux/thunks/continueAfterToolLoop";
 
 export type InlineErrorMessageType =
   | "out-of-context"
@@ -46,6 +47,31 @@ export default function InlineErrorMessage() {
                 <span className="xs:flex hidden">Open config</span>
                 <span className="xs:hidden">Config</span>
               </div>
+              |
+            </>
+          )}
+          {inlineErrorMessage === "tool-loop" && (
+            <>
+              <button
+                type="button"
+                className="text-foreground border-border hover:bg-input cursor-pointer rounded-md border border-solid bg-transparent px-2 py-0.5 text-xs"
+                onClick={() => {
+                  void dispatch(continueAfterToolLoop(undefined));
+                }}
+              >
+                Continue once
+              </button>
+              <button
+                type="button"
+                className="text-foreground border-border hover:bg-input cursor-pointer rounded-md border border-solid bg-transparent px-2 py-0.5 text-xs"
+                onClick={() => {
+                  void dispatch(
+                    continueAfterToolLoop({ allowForSession: true }),
+                  );
+                }}
+              >
+                Allow in this chat
+              </button>
               |
             </>
           )}

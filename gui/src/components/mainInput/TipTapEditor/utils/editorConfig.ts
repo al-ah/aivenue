@@ -86,6 +86,9 @@ export function createEditorConfig(options: {
   const { getSubmenuContextItems } = useSubmenuContextProviders();
   const defaultModel = useAppSelector(selectSelectedChatModel);
   const isStreaming = useAppSelector((state) => state.session.isStreaming);
+  const isCompacting = useAppSelector((state) =>
+    Object.values(state.session.compactionLoading).some(Boolean),
+  );
   const useActiveFile = useAppSelector(selectUseActiveFile);
   const historyLength = useAppSelector((store) => store.session.history.length);
   const codeToEdit = useAppSelector((store) => store.editModeState.codeToEdit);
@@ -96,6 +99,7 @@ export function createEditorConfig(options: {
   const inDropdownRef = useRef(false);
   const defaultModelRef = useUpdatingRef(defaultModel);
   const isStreamingRef = useUpdatingRef(isStreaming);
+  const isCompactingRef = useUpdatingRef(isCompacting);
   const getSubmenuContextItemsRef = useUpdatingRef(getSubmenuContextItems);
   const availableContextProvidersRef = useUpdatingRef(
     props.availableContextProviders,
@@ -393,7 +397,11 @@ export function createEditorConfig(options: {
     if (!editor) {
       return;
     }
-    if (isStreamingRef.current || (codeToEdit.length === 0 && isInEdit)) {
+    if (
+      isStreamingRef.current ||
+      isCompactingRef.current ||
+      (codeToEdit.length === 0 && isInEdit)
+    ) {
       return;
     }
 

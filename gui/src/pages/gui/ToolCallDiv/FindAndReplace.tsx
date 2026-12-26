@@ -242,12 +242,14 @@ export function FindAndReplaceDisplay({
               ideMessenger.post(`acceptDiff`, {
                 filepath: fileUri,
                 streamId: applyState.streamId,
+                toolCallId: applyState.toolCallId,
               });
             }}
             onClickReject={() => {
               ideMessenger.post(`rejectDiff`, {
                 filepath: fileUri,
                 streamId: applyState.streamId,
+                toolCallId: applyState.toolCallId,
               });
             }}
             disableManualApply={true}

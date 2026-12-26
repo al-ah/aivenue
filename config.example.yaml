@@ -1,0 +1,182 @@
+# Aivenue configuration example
+# Copy this file to ~/.aivenue/config.yaml (Windows: C:\Users\<you>\.aivenue\config.yaml)
+# and edit the values for your provider. Aivenue reloads the file when you save it.
+#
+# Settings in this file override the shared settings stored in Aivenue UI.
+# Docs: https://docs.aivenue.dev/reference
+
+name: Main Config
+version: 1.0.0
+schema: v1
+
+# Optional: shared HTTP settings for all models and context providers.
+# Useful behind a corporate proxy or when using a self-signed certificate.
+# requestOptions:
+#   timeout: 30000
+#   verifySsl: true
+#   proxy: http://127.0.0.1:8080
+#   noProxy:
+#     - localhost
+#     - 127.0.0.1
+#   headers:
+#     X-Custom-Header: value
+#   extraBodyProperties:
+#     reasoning_effort: "low"
+
+# Optional: variables available to all blocks and prompts.
+# You can put secrets here or read them from the environment with ${{ secrets.NAME }}.
+# env:
+#   MY_API_KEY: ${{ secrets.MY_API_KEY }}
+
+models:
+  # ---------------------------------------------------------------------------
+  # Local OpenAI-compatible server (LM Studio, vLLM, llama.cpp, Jan, SGLang...)
+  # ---------------------------------------------------------------------------
+  # Use provider "openai" for any server that speaks the OpenAI API.
+  # The server must be running before Aivenue starts or reloads the config.
+  - name: Local
+    provider: openai
+    # "AUTODETECT" calls the server's /models endpoint and creates one model
+    # entry per detected model. You can also put a fixed model id here instead,
+    # for example: model: qwen2.5-coder-7b-instruct
+    model: AUTODETECT
+    # Address of the local server. For OpenAI-compatible servers this usually
+    # ends with /v1. Change the port to match your server.
+    apiBase: http://127.0.0.1:1234/v1
+    # Optional for local servers. Put the key here only if the server was
+    # started with an API key (LM Studio and vLLM often use one).
+    apiKey: ""
+    # Model roles decide where this model appears in Aivenue.
+    # chat: Chat, Plan and Agent mode
+    # edit: edit selected code (Ctrl/Cmd+I)
+    # apply: apply code blocks to files
+    # autocomplete: inline completions while typing
+    roles:
+      - chat
+      - edit
+      - apply
+      - autocomplete
+    # Capabilities tell the model harness what this model supports.
+    # Remove a line if your model does not support that feature.
+    capabilities:
+      - tool_use    # native tool/function calling (needed for Agent mode)
+      - image_input # vision / image attachments
+    # Default sampling and context settings.
+    contextLength: 131072
+    defaultCompletionOptions:
+      maxTokens: 32768
+      reasoning: true
+      reasoningBudgetTokens: 32768
+    # Optional provider-specific request body options.
+    # requestOptions:
+    #   extraBodyProperties:
+    #     reasoning_effort: "low"
+
+  # ---------------------------------------------------------------------------
+  # Ollama example (uncomment and change the model name)
+  # ---------------------------------------------------------------------------
+  # - name: Ollama
+  #   provider: ollama
+  #   model: llama3.1:8b
+  #   apiBase: http://localhost:11434
+  #   roles:
+  #     - chat
+  #     - edit
+  #     - apply
+  #   capabilities:
+  #     - tool_use
+
+  # ---------------------------------------------------------------------------
+  # Cloud API example (uncomment and add your API key)
+  # ---------------------------------------------------------------------------
+  # - name: Claude Sonnet
+  #   provider: anthropic
+  #   model: claude-sonnet-4-6
+  #   apiKey: ${{ secrets.ANTHROPIC_API_KEY }}
+  #   roles:
+  #     - chat
+  #     - edit
+  #     - apply
+  #   contextLength: 200000
+  #   defaultCompletionOptions:
+  #     maxTokens: 64000
+  #   capabilities:
+  #     - tool_use
+  #     - image_input
+  #
+  # - name: OpenAI
+  #   provider: openai
+  #   model: gpt-4.1
+  #   apiKey: ${{ secrets.OPENAI_API_KEY }}
+  #   roles:
+  #     - chat
+  #     - edit
+  #     - apply
+  #   defaultCompletionOptions:
+  #     maxTokens: 32768
+  #   capabilities:
+  #     - tool_use
+
+# -----------------------------------------------------------------------------
+# Context providers
+# Add context sources to @ mentions and to the context picker in chat.
+# -----------------------------------------------------------------------------
+# context:
+#   - provider: codebase
+#   - provider: docs
+#   - provider: diff
+#   - provider: terminal
+#   - provider: url
+#   - provider: folder
+#   - provider: web
+
+# -----------------------------------------------------------------------------
+# MCP servers
+# Connect external tools, for example GitHub, filesystem or a database.
+# -----------------------------------------------------------------------------
+# mcpServers:
+#   - name: Filesystem
+#     command: npx
+#     args:
+#       - "-y"
+#       - "@modelcontextprotocol/server-filesystem"
+#       - "/path/to/project"
+#   - name: Remote MCP
+#     type: streamable-http
+#     url: https://example.com/mcp
+#     requestOptions:
+#       headers:
+#         Authorization: "Bearer ${{ secrets.MCP_TOKEN }}"
+
+# -----------------------------------------------------------------------------
+# Rules and prompts
+# Rules are always available to the model; prompts appear as slash commands.
+# You can keep rules as inline text or put Markdown files in .aivenue/rules.
+# -----------------------------------------------------------------------------
+# rules:
+#   - "Use TypeScript strict mode."
+#   - name: Code review
+#     rule: "Review changes for bugs, edge cases and missing tests."
+#     alwaysApply: false
+#
+# prompts:
+#   - name: Explain code
+#     description: Explain the selected code
+#     prompt: "Explain this code clearly:\n{{{ input }}}"
+
+# -----------------------------------------------------------------------------
+# Documentation sites to index for @docs
+# -----------------------------------------------------------------------------
+# docs:
+#   - name: Aivenue docs
+#     startUrl: https://docs.aivenue.dev
+#     rootUrl: https://docs.aivenue.dev
+
+# -----------------------------------------------------------------------------
+# Web search backend (optional)
+# provider can be searxng, brave or tavily.
+# -----------------------------------------------------------------------------
+# webSearch:
+#   provider: searxng
+#   apiBase: http://localhost:8080
+#   maxResults: 5

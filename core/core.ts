@@ -29,10 +29,15 @@ import { BuiltInToolNames } from "./tools/builtIn";
 import { ChatDescriber } from "./util/chatDescriber";
 import {
   compactConversation,
+  resolveCompactionTimeoutMs,
   summarizeChatMessages,
 } from "./util/conversationCompaction";
 import { GlobalContext } from "./util/GlobalContext";
 import historyManager from "./util/history";
+import {
+  buildMechanicalSummary,
+  chatMessagesToHistory,
+} from "./util/mechanicalCompaction";
 import { editConfigFile, getAivenueGlobalPath } from "./util/paths";
 
 import {
@@ -100,6 +105,31 @@ import { AivenueError, AivenueErrorReason } from "./util/errors";
 import { shareSession } from "./util/historyUtils";
 import { Logger } from "./util/Logger.js";
 
+function combineAbortSignals(signals: AbortSignal[]): {
+  signal: AbortSignal;
+  cleanup: () => void;
+} {
+  const controller = new AbortController();
+  const listeners: { signal: AbortSignal; listener: () => void }[] = [];
+  const onAbort = () => controller.abort();
+  for (const signal of signals) {
+    if (signal.aborted) {
+      controller.abort();
+      break;
+    }
+    signal.addEventListener("abort", onAbort, { once: true });
+    listeners.push({ signal, listener: onAbort });
+  }
+  return {
+    signal: controller.signal,
+    cleanup: () => {
+      for (const { signal, listener } of listeners) {
+        signal.removeEventListener("abort", listener);
+      }
+    },
+  };
+}
+
 export class Core {
   configHandler: ConfigHandler;
   codeBaseIndexer: CodebaseIndexer;
@@ -120,6 +150,14 @@ export class Core {
   }
   private abortById(messageId: string) {
     this.messageAbortControllers.get(messageId)?.abort();
+  }
+  private removeMessageAbortController(
+    id: string,
+    controller: AbortController,
+  ) {
+    if (this.messageAbortControllers.get(id) === controller) {
+      this.messageAbortControllers.delete(id);
+    }
   }
 
   invoke<T extends keyof ToCoreProtocol>(
@@ -346,7 +384,7 @@ export class Core {
       const existing = allModels.find(
         (m) => m.providerName === model.provider && m.model === model.model,
       );
-      if (existing) {
+      if (existing && !msg.data.replaceExisting) {
         void this.ide.showToast(
           "warning",
           "Model already exists in config. Update the API key in the config file.",
@@ -354,8 +392,10 @@ export class Core {
         await this.configHandler.openConfigProfile();
         return;
       }
-      addModel(model, msg.data.role);
-      void this.configHandler.reloadConfig(
+      addModel(model, msg.data.role, {
+        replaceExisting: msg.data.replaceExisting,
+      });
+      await this.configHandler.reloadConfig(
         "Model added (config/addModel message)",
       );
     });
@@ -661,14 +701,57 @@ export class Core {
       }
 
       const maxTokens = config?.ui?.compactionMaxTokens;
+      const mode = config?.ui?.compactionMode ?? "hybrid";
+      const fallbackToMechanical =
+        config?.ui?.autoCompactFallbackMechanical !== false;
+      const mechanicalOptions = {
+        contextLength: currentModel.contextLength,
+        userBudgetPercent: config?.ui?.mechanicalUserBudgetPercent,
+        summaryBudgetPercent: config?.ui?.mechanicalSummaryBudgetPercent,
+        workingSetBudgetPercent: config?.ui?.mechanicalWorkingSetPercent,
+        keepRecentFiles: config?.ui?.mechanicalKeepRecentFiles,
+      };
+      const cancellationController = this.addMessageAbortController(
+        msg.messageId,
+      );
+      const timeoutController = new AbortController();
+      const timeout = setTimeout(
+        () => timeoutController.abort(),
+        resolveCompactionTimeoutMs(config?.ui?.compactionTimeoutSeconds),
+      );
+      const compactionSignal = combineAbortSignals([
+        cancellationController.signal,
+        timeoutController.signal,
+      ]);
+      const wasCancelled = () => cancellationController.signal.aborted;
 
       try {
-        if (msg.data.messages?.length) {
-          return await summarizeChatMessages(
-            msg.data.messages,
-            currentModel,
-            maxTokens,
+        const messages = msg.data.messages;
+        const buildMechanicalFromMessages = () =>
+          buildMechanicalSummary(
+            chatMessagesToHistory(messages ?? []),
+            mechanicalOptions,
           );
+        if (messages?.length) {
+          if (mode === "mechanical") {
+            return buildMechanicalFromMessages();
+          }
+          try {
+            return await summarizeChatMessages(
+              messages,
+              currentModel,
+              maxTokens,
+              compactionSignal.signal,
+            );
+          } catch (error) {
+            if (wasCancelled()) {
+              return undefined;
+            }
+            if (mode === "hybrid" && fallbackToMechanical) {
+              return buildMechanicalFromMessages();
+            }
+            throw error;
+          }
         }
         await compactConversation({
           sessionId: msg.data.sessionId,
@@ -676,11 +759,25 @@ export class Core {
           historyManager,
           currentModel,
           maxTokens,
+          mode,
+          fallbackToMechanical,
+          mechanicalOptions,
+          signal: compactionSignal.signal,
+          cancellationSignal: cancellationController.signal,
         });
         return undefined;
       } catch (error) {
-        Logger.error(`Error compacting conversation: ${error}`);
+        if (!wasCancelled()) {
+          Logger.error(`Error compacting conversation: ${error}`);
+        }
         return undefined;
+      } finally {
+        clearTimeout(timeout);
+        compactionSignal.cleanup();
+        this.removeMessageAbortController(
+          msg.messageId,
+          cancellationController,
+        );
       }
     });
 

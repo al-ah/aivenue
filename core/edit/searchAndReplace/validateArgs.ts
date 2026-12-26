@@ -16,7 +16,7 @@ export async function validateSearchAndReplaceFilepath(
   if (!resolvedFilepath) {
     throw new AivenueError(
       AivenueErrorReason.FileNotFound,
-      `File ${filepath} does not exist`,
+      `File ${filepath} does not exist. Use create_new_file to create a new file, or check the path with read_file or ls first.`,
     );
   }
   return resolvedFilepath;

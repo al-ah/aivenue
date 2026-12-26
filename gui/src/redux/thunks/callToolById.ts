@@ -4,6 +4,7 @@ import { CLIENT_TOOLS_IMPLS } from "core/tools/builtIn";
 import { AivenueError, AivenueErrorReason } from "core/util/errors";
 
 import { callClientTool } from "../../util/clientTools/callClientTool";
+import { playToolCallSound } from "../../util/notificationSound";
 import { selectSelectedChatModel } from "../slices/configSlice";
 import {
   acceptToolCall,
@@ -38,6 +39,10 @@ export const callToolById = createAsyncThunk<
 
   if (!selectedChatModel) {
     throw new Error("No model selected");
+  }
+
+  if (isAutoApproved) {
+    playToolCallSound(state.config.config.ui?.notificationSound ?? true);
   }
 
   dispatch(

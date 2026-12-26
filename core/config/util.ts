@@ -23,9 +23,54 @@ function stringify(obj: any, indentation?: number): string {
   );
 }
 
+export type ModelSetupInput = JSONModelDescription & {
+  roles?: string[];
+  yamlCapabilities?: string[];
+};
+
+function capabilityNames(model: ModelSetupInput): string[] {
+  if (Array.isArray(model.yamlCapabilities)) {
+    return [...new Set(model.yamlCapabilities)];
+  }
+  const capabilities: string[] = [];
+  if (model.capabilities?.tools) capabilities.push("tool_use");
+  if (model.capabilities?.uploadImage) capabilities.push("image_input");
+  if (model.capabilities?.nextEdit) capabilities.push("next_edit");
+  return capabilities;
+}
+
+function toModelConfig(model: ModelSetupInput): ModelConfig {
+  const capabilities = capabilityNames(model);
+  const hasExplicitCapabilities = Array.isArray(model.yamlCapabilities);
+  const roles = model.roles?.length
+    ? (model.roles as ModelConfig["roles"])
+    : undefined;
+  return {
+    name: model.title,
+    provider: model.provider,
+    model: model.model,
+    ...(model.apiKey ? { apiKey: model.apiKey } : {}),
+    ...(model.apiBase ? { apiBase: model.apiBase } : {}),
+    ...(model.contextLength !== undefined
+      ? { contextLength: model.contextLength }
+      : {}),
+    ...(model.maxStopWords !== undefined
+      ? { maxStopWords: model.maxStopWords }
+      : {}),
+    ...(model.completionOptions !== undefined
+      ? { defaultCompletionOptions: model.completionOptions }
+      : {}),
+    ...(roles ? { roles } : {}),
+    ...(hasExplicitCapabilities || capabilities.length > 0
+      ? { capabilities }
+      : {}),
+  };
+}
+
 export function addModel(
-  model: JSONModelDescription,
+  model: ModelSetupInput,
   role?: keyof ExperimentalModelRoles,
+  options?: { replaceExisting?: boolean },
 ) {
   editConfigFile(
     (config) => {
@@ -57,35 +102,32 @@ export function addModel(
       return config;
     },
     (config) => {
-      const numMatches = config.models?.reduce(
+      const desc = toModelConfig(model);
+      const models = config.models ?? [];
+
+      if (options?.replaceExisting) {
+        const existingIndex = models.findIndex(
+          (m) => "name" in m && m.name === model.title,
+        );
+        if (existingIndex !== -1) {
+          const existing = models[existingIndex];
+          models[existingIndex] =
+            "name" in existing ? { ...existing, ...desc } : desc;
+          config.models = models;
+          return config;
+        }
+      }
+
+      const numMatches = models.reduce(
         (prev, curr) =>
           "name" in curr && curr.name.startsWith(model.title) ? prev + 1 : prev,
         0,
       );
-      if (numMatches !== undefined && numMatches > 0) {
-        model.title = `${model.title} (${numMatches})`;
+      if (numMatches > 0) {
+        desc.name = `${model.title} (${numMatches})`;
       }
 
-      if (!config.models) {
-        config.models = [];
-      }
-
-      const capabilities: string[] = [];
-      if (model.capabilities?.tools) capabilities.push("tool_use");
-      if (model.capabilities?.uploadImage) capabilities.push("image_input");
-
-      const desc: ModelConfig = {
-        name: model.title,
-        provider: model.provider,
-        model: model.model,
-        apiKey: model.apiKey,
-        apiBase: model.apiBase,
-        contextLength: model.contextLength,
-        maxStopWords: model.maxStopWords,
-        defaultCompletionOptions: model.completionOptions,
-        ...(capabilities.length > 0 ? { capabilities } : {}),
-      };
-      config.models.push(desc);
+      config.models = [...models, desc];
       return config;
     },
   );

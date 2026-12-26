@@ -1,5 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { isRepetitiveText, StreamLoopGuard } from "./loopGuard";
+import {
+  findRepeatedToolCall,
+  isRepetitiveText,
+  StreamLoopGuard,
+} from "./loopGuard";
 
 const LOOP_BLOCK =
   'I see the issue. The spec says "نیمه‌ی نخست چرخه = روز" and "نیمه‌ی دوم = شب". So the day should be the first half and night the second half. But my day_night_factor returns 0 for t < 0.45 and 1 for t > 0.55, which means the day portion is only 0.45 and night is 0.45, with twilight in the middle. That is not right.';
@@ -56,6 +60,73 @@ describe("isRepetitiveText", () => {
   test("does not flag repeated separators or punctuation", () => {
     expect(isRepetitiveText("----\n".repeat(200))).toBe(false);
     expect(isRepetitiveText("========\n".repeat(100))).toBe(false);
+  });
+});
+
+function toolHistory(argsList: object[]) {
+  const history: any[] = [
+    { message: { role: "user", content: "read the file" }, contextItems: [] },
+  ];
+  argsList.forEach((args, index) => {
+    const id = `call-${index}`;
+    const argumentsText = JSON.stringify(args);
+    history.push({
+      message: {
+        role: "assistant",
+        content: "",
+        toolCalls: [
+          {
+            id,
+            type: "function",
+            function: { name: "read_file", arguments: argumentsText },
+          },
+        ],
+      },
+      contextItems: [],
+      toolCallStates: [
+        {
+          toolCallId: id,
+          status: "done",
+          toolCall: {
+            id,
+            type: "function",
+            function: { name: "read_file", arguments: argumentsText },
+          },
+          parsedArgs: args,
+          // Preprocessed args can drop offset/limit; the guard must still use
+          // the real arguments.
+          processedArgs: { resolvedPath: { displayPath: "big.md" } },
+        },
+      ],
+    });
+    history.push({
+      message: { role: "tool", content: "chunk", toolCallId: id },
+      contextItems: [],
+    });
+  });
+  return history;
+}
+
+describe("findRepeatedToolCall", () => {
+  test("does not flag read_file chunks with different offsets", () => {
+    const history = toolHistory([
+      { filepath: "big.md" },
+      { filepath: "big.md", offset: 201 },
+      { filepath: "big.md", offset: 401 },
+      { filepath: "big.md", offset: 601 },
+    ]);
+    expect(findRepeatedToolCall(history)).toBeNull();
+  });
+
+  test("flags three identical tool calls", () => {
+    const history = toolHistory([
+      { filepath: "big.md", offset: 1 },
+      { filepath: "big.md", offset: 1 },
+      { filepath: "big.md", offset: 1 },
+    ]);
+    expect(findRepeatedToolCall(history)).toEqual(
+      expect.objectContaining({ toolName: "read_file", count: 3 }),
+    );
   });
 });
 

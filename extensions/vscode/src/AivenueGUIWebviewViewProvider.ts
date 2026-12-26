@@ -29,6 +29,15 @@ export class AivenueGUIWebviewViewProvider
       this.extensionContext,
       webviewView,
     );
+    // A retained webview can show a ghost of the previous frame when shown
+    // again. Ask the GUI to repaint the whole view.
+    this.extensionContext.subscriptions.push(
+      webviewView.onDidChangeVisibility(() => {
+        if (webviewView.visible) {
+          void webviewView.webview.postMessage({ type: "aivForceRepaint" });
+        }
+      }),
+    );
   }
 
   private _webview?: vscode.Webview;

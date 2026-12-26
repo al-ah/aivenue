@@ -106,8 +106,13 @@ export type ToCoreFromIdeOrWebviewProtocol = {
   "config/addOpenAiKey": [string, void];
   "config/addModel": [
     {
-      model: SerializedAivenueConfig["models"][number];
+      model: SerializedAivenueConfig["models"][number] & {
+        roles?: ModelRole[];
+        yamlCapabilities?: string[];
+      };
       role?: keyof ExperimentalModelRoles;
+      /** Update the model with the same title instead of adding a new one. */
+      replaceExisting?: boolean;
     },
     void,
   ];

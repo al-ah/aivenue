@@ -34,7 +34,9 @@ export const editToolImpl: ClientToolImpl = async (
   }
 
   if (!firstUriMatch) {
-    throw new Error(`${filepath} does not exist`);
+    throw new Error(
+      `${filepath} does not exist. Use create_new_file to create a new file, or check the path with read_file or ls first.`,
+    );
   }
   const streamId = uuid();
   void extras.dispatch(

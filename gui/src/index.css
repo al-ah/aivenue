@@ -525,6 +525,12 @@ body {
   letter-spacing: 0.02em;
 }
 
+/* Forces the webview to repaint the whole view and clear stale frames */
+.aiv-repaint #root {
+  transform: translateZ(0);
+  will-change: transform;
+}
+
 /* A key with a label rather than a glyph */
 .aiv-key--wide {
   width: auto;

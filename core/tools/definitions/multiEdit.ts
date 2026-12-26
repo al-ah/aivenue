@@ -2,8 +2,12 @@ import { Tool } from "../..";
 import { validateMultiEdit } from "../../edit/searchAndReplace/multiEditValidation";
 import { executeMultiFindAndReplace } from "../../edit/searchAndReplace/performReplace";
 import { validateSearchAndReplaceFilepath } from "../../edit/searchAndReplace/validateArgs";
+import { resolveInputPath } from "../../util/pathResolver";
 import { BUILT_IN_GROUP_NAME, BuiltInToolNames } from "../builtIn";
-import { NO_PARALLEL_TOOL_CALLING_INSTRUCTION } from "./editFile";
+import {
+  evaluateEditedFilePathPolicy,
+  NO_PARALLEL_TOOL_CALLING_INSTRUCTION,
+} from "./editFile";
 
 export interface EditOperation {
   old_string: string;
@@ -27,7 +31,7 @@ export const multiEditTool: Tool = {
   isInstant: false,
   function: {
     name: BuiltInToolNames.MultiEdit,
-    description: `Use this tool to make multiple edits to a single file in one operation. It allows you to perform multiple find-and-replace operations efficiently. 
+    description: `Use this tool to make multiple edits to a single EXISTING file in one operation. It FAILS if the file does not exist. If you need a new file, use ${BuiltInToolNames.CreateNewFile} instead. It allows you to perform multiple find-and-replace operations efficiently. 
 
 To make multiple edits to a file, provide the following:
 1. filepath: The path to the file to modify, RELATIVE to the project/workspace root (verify the directory path is correct)
@@ -95,7 +99,7 @@ WARNINGS:
     },
   },
   systemMessageDescription: {
-    prefix: `To make multiple edits to a single file, use the ${BuiltInToolNames.MultiEdit} tool with a filepath (relative to the root of the workspace) and an array of edit operations.
+    prefix: `To make multiple edits to a single EXISTING file, use the ${BuiltInToolNames.MultiEdit} tool with a filepath (relative to the root of the workspace) and an array of edit operations. The file must already exist; if it does not exist, use ${BuiltInToolNames.CreateNewFile} instead.
 
   For example, you could respond with:`,
     exampleArgs: [
@@ -116,6 +120,10 @@ WARNINGS:
       args.filepath,
       extras.ide,
     );
+    const resolvedPath = await resolveInputPath(
+      extras.ide,
+      args.filepath as string,
+    );
 
     const editingFileContents = await extras.ide.readFile(fileUri);
     const newFileContents = executeMultiFindAndReplace(
@@ -126,8 +134,10 @@ WARNINGS:
     return {
       ...args,
       fileUri,
+      resolvedPath,
       editingFileContents,
       newFileContents,
     };
   },
+  evaluateToolCallPolicy: evaluateEditedFilePathPolicy,
 };

@@ -44,6 +44,20 @@ export const handleApplyStateUpdate = createAsyncThunk<
         void dispatch(exitEdit({}));
       }
     } else {
+      if (!applyState.toolCallId && applyState.status === "closed") {
+        // The close event from the IDE can arrive without the tool call id
+        // (for example, right after an automatic accept). Find the matching
+        // edit so the chat can continue after the edit finishes.
+        const matchingToolCallId =
+          getState()?.session?.codeBlockApplyStates?.states.findLast(
+            (pending) =>
+              pending.streamId === applyState.streamId &&
+              pending.toolCallId !== undefined,
+          )?.toolCallId;
+        if (matchingToolCallId) {
+          applyState = { ...applyState, toolCallId: matchingToolCallId };
+        }
+      }
       if (applyState.toolCallId) {
         const state = getState();
         const pending = selectApplyStateByToolCallId(
@@ -101,6 +115,7 @@ export const handleApplyStateUpdate = createAsyncThunk<
             extra.ideMessenger.post("acceptDiff", {
               streamId: applyState.streamId,
               filepath: applyState.filepath,
+              toolCallId: applyState.toolCallId,
             });
           } else {
             // The diff is waiting for the user to accept or reject it

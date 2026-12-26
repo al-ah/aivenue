@@ -20,7 +20,7 @@ export const createNewFileImpl: ToolImpl = async (args, extras) => {
     if (exists) {
       throw new AivenueError(
         AivenueErrorReason.FileAlreadyExists,
-        `File ${filepath} already exists. Use the edit tool to edit this file`,
+        `File ${filepath} already exists. create_new_file does not overwrite. Use edit_existing_file, single_find_and_replace, or multi_edit to edit the existing file, or choose a different file name.`,
       );
     }
     await extras.ide.writeFile(resolvedFileUri, contents);

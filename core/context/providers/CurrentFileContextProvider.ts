@@ -5,6 +5,10 @@ import {
   ContextProviderExtras,
 } from "../../";
 import { getUriDescription } from "../../util/uri";
+import {
+  DEFAULT_READ_FILE_CHUNK_LINES,
+  limitContextFileContent,
+} from "../../tools/implementations/readFileLimit";
 
 class CurrentFileContextProvider extends BaseContextProvider {
   static description: ContextProviderDescription = {
@@ -29,6 +33,18 @@ class CurrentFileContextProvider extends BaseContextProvider {
       await extras.ide.getWorkspaceDirs(),
     );
 
+    const ui = extras.config.ui;
+    const { content, note } = await limitContextFileContent(
+      relativePathOrBasename,
+      currentFile.contents,
+      extras.config.selectedModelByRole.chat ?? extras.llm,
+      {
+        chunked: ui?.readFileChunked !== false,
+        chunkLines: ui?.readFileChunkLines ?? DEFAULT_READ_FILE_CHUNK_LINES,
+        contextLimit: ui?.readFileContextLimit !== false,
+      },
+    );
+
     let prefix = "This is the currently open file:";
     let name = baseName;
 
@@ -42,7 +58,7 @@ class CurrentFileContextProvider extends BaseContextProvider {
     return [
       {
         description: last2Parts,
-        content: `${prefix}\n\n\`\`\`${relativePathOrBasename}\n${currentFile.contents}\n\`\`\``,
+        content: `${prefix}\n\n\`\`\`${relativePathOrBasename}\n${content}\n\`\`\`${note ? `\n\n${note}` : ""}`,
         name,
         uri: {
           type: "file",

@@ -2,8 +2,12 @@ import { Tool } from "../..";
 import { validateSingleEdit } from "../../edit/searchAndReplace/findAndReplaceUtils";
 import { executeFindAndReplace } from "../../edit/searchAndReplace/performReplace";
 import { validateSearchAndReplaceFilepath } from "../../edit/searchAndReplace/validateArgs";
+import { resolveInputPath } from "../../util/pathResolver";
 import { BUILT_IN_GROUP_NAME, BuiltInToolNames } from "../builtIn";
-import { NO_PARALLEL_TOOL_CALLING_INSTRUCTION } from "./editFile";
+import {
+  evaluateEditedFilePathPolicy,
+  NO_PARALLEL_TOOL_CALLING_INSTRUCTION,
+} from "./editFile";
 
 export interface SingleFindAndReplaceArgs {
   filepath: string;
@@ -23,9 +27,10 @@ export const singleFindAndReplaceTool: Tool = {
   isInstant: false,
   function: {
     name: BuiltInToolNames.SingleFindAndReplace,
-    description: `Performs exact string replacements in a file.
+    description: `Performs exact string replacements in an EXISTING file. It FAILS if the file does not exist. If you need a new file, use ${BuiltInToolNames.CreateNewFile} instead.
 
 IMPORTANT:
+- The file must already exist. If it does not exist, use ${BuiltInToolNames.CreateNewFile} instead of this tool.
 - ALWAYS use the \`${BuiltInToolNames.ReadFile}\` tool just before making edits, to understand the file's up-to-date contents and context. The user can also edit the file while you are working with it.
 - ${NO_PARALLEL_TOOL_CALLING_INSTRUCTION}
 - When editing text from \`${BuiltInToolNames.ReadFile}\` tool output, ensure you preserve exact whitespace/indentation.
@@ -62,7 +67,7 @@ WARNINGS:
     },
   },
   systemMessageDescription: {
-    prefix: `To perform exact string replacements in files, use the ${BuiltInToolNames.SingleFindAndReplace} tool with a filepath (relative to the root of the workspace) and the strings to find and replace.
+    prefix: `To perform exact string replacements in an EXISTING file, use the ${BuiltInToolNames.SingleFindAndReplace} tool with a filepath (relative to the root of the workspace) and the strings to find and replace. The file must already exist; if it does not exist, use ${BuiltInToolNames.CreateNewFile} instead.
 
   For example, you could respond with:`,
     exampleArgs: [
@@ -83,6 +88,10 @@ WARNINGS:
       args.filepath,
       extras.ide,
     );
+    const resolvedPath = await resolveInputPath(
+      extras.ide,
+      args.filepath as string,
+    );
 
     const editingFileContents = await extras.ide.readFile(fileUri);
     const newFileContents = executeFindAndReplace(
@@ -96,8 +105,10 @@ WARNINGS:
     return {
       ...args,
       fileUri,
+      resolvedPath,
       editingFileContents,
       newFileContents,
     };
   },
+  evaluateToolCallPolicy: evaluateEditedFilePathPolicy,
 };

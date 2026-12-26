@@ -420,6 +420,7 @@ describe("streamResponseThunk", () => {
         title: "Session summary",
         isPruned: false,
         inlineErrorMessage: undefined,
+        lastActivityAt: expect.any(Number),
         contextPercentage: 0.8,
         history: [
           {
@@ -866,6 +867,7 @@ describe("streamResponseThunk", () => {
         contextPercentage: 0.9,
         isPruned: false,
         inlineErrorMessage: undefined,
+        lastActivityAt: expect.any(Number),
       },
     });
   });
@@ -1265,6 +1267,7 @@ describe("streamResponseThunk", () => {
         contextPercentage: 0.8,
         inlineErrorMessage: undefined,
         isPruned: false,
+        lastActivityAt: expect.any(Number),
         title: "Session summary",
       },
     });

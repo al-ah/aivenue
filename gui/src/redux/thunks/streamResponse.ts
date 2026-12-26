@@ -10,6 +10,7 @@ import {
   submitEditorAndInitAtIndex,
   updateHistoryItemAtIndex,
 } from "../slices/sessionSlice";
+import { cancelBackgroundSummaryRequest } from "../util/backgroundSummaryControl";
 import { ThunkApiType } from "../store";
 import { streamNormalInput } from "./streamNormalInput";
 import { streamThunkWrapper } from "./streamThunkWrapper";
@@ -26,6 +27,7 @@ export const streamResponseThunk = createAsyncThunk<
 >(
   "chat/streamResponse",
   async ({ editorState, modifiers, index }, { dispatch, extra, getState }) => {
+    cancelBackgroundSummaryRequest();
     await dispatch(
       streamThunkWrapper(async () => {
         const state = getState();

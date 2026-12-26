@@ -212,6 +212,17 @@ export interface UsageLimitState {
   resumeAt?: number;
 }
 
+/** A conversation summary generated in the background before it is needed. */
+export interface PreparedConversationSummary {
+  summary: string;
+  summaryIndex: number;
+  cutoffIndex: number;
+  summaryMessageId: string;
+  cutoffMessageId: string;
+  /** Active conversation chars when the summary was requested. */
+  activeChars: number;
+}
+
 type SessionState = {
   lastSessionId?: string;
   isSessionMetadataLoading: boolean;
@@ -237,11 +248,17 @@ type SessionState = {
   isPruned?: boolean;
   contextPercentage?: number;
   inlineErrorMessage?: InlineErrorMessageType;
+  /** User allowed repeated tool calls to continue for this chat. */
+  toolLoopGuardDisabled?: boolean;
   /** An installed agent refused the last run for being out of usage */
   usageLimit?: UsageLimitState;
   compactionLoading: Record<number, boolean>; // Track compaction loading by message index
-  /** Set when the conversation was compacted automatically during this turn */
-  autoCompactionNotice: boolean;
+  /** When the last turn ended, in ms since the epoch. Used for idle compaction. */
+  lastActivityAt?: number;
+  /** Summary prepared in the background for the next automatic compaction. */
+  preparedSummary?: PreparedConversationSummary;
+  /** True while a background summary request is running. */
+  backgroundSummaryPending?: boolean;
 };
 
 export const INITIAL_SESSION_STATE: SessionState = {
@@ -263,7 +280,9 @@ export const INITIAL_SESSION_STATE: SessionState = {
   lastSessionId: undefined,
   newestToolbarPreviewForInput: {},
   compactionLoading: {},
-  autoCompactionNotice: false,
+  lastActivityAt: undefined,
+  preparedSummary: undefined,
+  backgroundSummaryPending: false,
 };
 
 export const sessionSlice = createSlice({
@@ -436,7 +455,7 @@ export const sessionSlice = createSlice({
         ]);
       }
 
-      state.autoCompactionNotice = false;
+      state.backgroundSummaryPending = false;
       state.isStreaming = true;
     },
     truncateHistoryToMessage: (
@@ -463,6 +482,7 @@ export const sessionSlice = createSlice({
         state.usageLimit = undefined;
         state.isPruned = false;
         state.contextPercentage = undefined;
+        state.preparedSummary = undefined;
       }
     },
     deleteMessage: (state, action: PayloadAction<number>) => {
@@ -471,6 +491,7 @@ export const sessionSlice = createSlice({
       state.inlineErrorMessage = undefined;
       state.isPruned = false;
       state.contextPercentage = undefined;
+      state.preparedSummary = undefined;
     },
     deleteCompaction: (state, action: PayloadAction<number>) => {
       // Removes the conversation summary from the specified message
@@ -492,9 +513,17 @@ export const sessionSlice = createSlice({
         });
       }
       historyItem.conversationSummary = undefined;
+      delete historyItem.conversationSummaryTailChars;
+      state.preparedSummary = undefined;
     },
-    setAutoCompactionNotice: (state, action: PayloadAction<boolean>) => {
-      state.autoCompactionNotice = action.payload;
+    setPreparedSummary: (
+      state,
+      action: PayloadAction<PreparedConversationSummary | undefined>,
+    ) => {
+      state.preparedSummary = action.payload;
+    },
+    setBackgroundSummaryPending: (state, action: PayloadAction<boolean>) => {
+      state.backgroundSummaryPending = action.payload;
     },
     setConversationSummary: (
       state,
@@ -502,9 +531,11 @@ export const sessionSlice = createSlice({
         index: number;
         summary: string;
         cutoffIndex?: number;
+        /** Active chars kept after this summary; used by the growth guard. */
+        tailChars?: number;
       }>,
     ) => {
-      const { index, summary, cutoffIndex } = action.payload;
+      const { index, summary, cutoffIndex, tailChars } = action.payload;
       const carrier = state.history[index];
       if (!carrier) {
         return;
@@ -515,10 +546,16 @@ export const sessionSlice = createSlice({
           : index;
       state.history.forEach((item) => {
         delete item.conversationSummaryCutoff;
+        delete item.conversationSummaryTailChars;
         item.conversationSummary = undefined;
       });
       carrier.conversationSummary = summary;
+      if (tailChars !== undefined) {
+        carrier.conversationSummaryTailChars = tailChars;
+      }
       state.history[cutoff].conversationSummaryCutoff = true;
+      state.preparedSummary = undefined;
+      state.backgroundSummaryPending = false;
     },
     updateHistoryItemAtIndex: (
       state,
@@ -583,6 +620,7 @@ export const sessionSlice = createSlice({
       }
 
       state.isStreaming = false;
+      state.lastActivityAt = Date.now();
     },
     abortStream: (state) => {
       state.streamAborter.abort();
@@ -760,9 +798,12 @@ export const sessionSlice = createSlice({
       state.symbols = {};
 
       state.inlineErrorMessage = undefined;
+      state.toolLoopGuardDisabled = false;
       state.isPruned = false;
       state.contextPercentage = undefined;
-      state.autoCompactionNotice = false;
+      state.lastActivityAt = Date.now();
+      state.preparedSummary = undefined;
+      state.backgroundSummaryPending = false;
       state.permissionMode = "default";
       state.codeBlockApplyStates = { states: [], curIndex: 0 };
 
@@ -778,6 +819,7 @@ export const sessionSlice = createSlice({
         state.history.forEach((item, index) => {
           if (index !== latestSummaryIndex && item?.conversationSummary) {
             item.conversationSummary = undefined;
+            delete item.conversationSummaryTailChars;
           }
         });
         state.title = payload.title;
@@ -1093,6 +1135,9 @@ export const sessionSlice = createSlice({
     ) => {
       state.inlineErrorMessage = action.payload;
     },
+    allowToolLoopInSession: (state) => {
+      state.toolLoopGuardDisabled = true;
+    },
     setUsageLimit: (
       state,
       action: PayloadAction<UsageLimitState | undefined>,
@@ -1176,7 +1221,6 @@ export const {
   setMainEditorContentTrigger,
   deleteMessage,
   deleteCompaction,
-  setAutoCompactionNotice,
   setConversationSummary,
   setIsGatheringContext,
   resetNextCodeBlockToApplyIndex,
@@ -1202,11 +1246,14 @@ export const {
   setIsInEdit,
   setHasReasoningEnabled,
   setInlineErrorMessage,
+  allowToolLoopInSession,
   setUsageLimit,
   setUsageLimitResume,
   setIsPruned,
   setContextPercentage,
   setCompactionLoading,
+  setPreparedSummary,
+  setBackgroundSummaryPending,
 } = sessionSlice.actions;
 
 export const { selectIsGatheringContext } = sessionSlice.selectors;

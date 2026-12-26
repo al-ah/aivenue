@@ -1,5 +1,6 @@
 const { exec } = require("child_process");
 const fs = require("fs");
+const path = require("path");
 
 const version = JSON.parse(
   fs.readFileSync("./package.json", { encoding: "utf-8" }),
@@ -18,9 +19,18 @@ if (!fs.existsSync("build")) {
 
 const isPreRelease = args.includes("--pre-release");
 
+const vsceBin = path.join(
+  __dirname,
+  "..",
+  "node_modules",
+  "@vscode",
+  "vsce",
+  "vsce",
+);
+
 let command = isPreRelease
-  ? "npx @vscode/vsce package --out ./build --pre-release --no-dependencies" // --yarn"
-  : "npx @vscode/vsce package --out ./build --no-dependencies"; // --yarn";
+  ? `node "${vsceBin}" package --out ./build --pre-release --no-dependencies` // --yarn"
+  : `node "${vsceBin}" package --out ./build --no-dependencies`; // --yarn";
 
 if (target) {
   command += ` --target ${target}`;
@@ -30,7 +40,10 @@ exec(command, (error) => {
   if (error) {
     throw error;
   }
+  const vsixName = target
+    ? `aivenue-${target}-${version}.vsix`
+    : `aivenue-${version}.vsix`;
   console.log(
-    `vsce package completed - extension created at extensions/vscode/build/aivenue-${version}.vsix`,
+    `vsce package completed - extension created at extensions/vscode/build/${vsixName}`,
   );
 });

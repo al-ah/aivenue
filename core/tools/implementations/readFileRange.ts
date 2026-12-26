@@ -60,11 +60,13 @@ export const readFileRangeImpl: ToolImpl = async (args, extras) => {
     },
   });
 
-  await throwIfFileExceedsHalfOfContext(
-    resolvedPath.displayPath,
-    content,
-    extras.config.selectedModelByRole.chat,
-  );
+  if (extras.config.ui?.readFileContextLimit !== false) {
+    await throwIfFileExceedsHalfOfContext(
+      resolvedPath.displayPath,
+      content,
+      extras.config.selectedModelByRole.chat,
+    );
+  }
 
   const rangeDescription = `${resolvedPath.displayPath} (lines ${startLine}-${endLine})`;
 

@@ -1,7 +1,11 @@
 import { ChatHistoryItem, ToolCallState } from "core";
 import { describe, expect, test } from "vitest";
 import sessionReducer, { setConversationSummary } from "../slices/sessionSlice";
-import { getAutoCompactionRange } from "./autoCompact";
+import {
+  AUTO_COMPACT_PREPARE_THRESHOLD,
+  AUTO_COMPACT_THRESHOLD,
+  getAutoCompactionRange,
+} from "./autoCompact";
 import { constructMessages } from "./constructMessages";
 
 const TOOL_OUTPUT_ONE = "UNIQUE_TOOL_OUTPUT_ONE";
@@ -89,7 +93,7 @@ function createHistoryWithToolBoundary(): ChatHistoryItem[] {
 }
 
 describe("auto compaction range", () => {
-  test("places the summary on a visible user or assistant item", () => {
+  test("places the summary on the newest visible item", () => {
     const history = createHistoryWithToolBoundary();
 
     const range = getAutoCompactionRange({
@@ -99,7 +103,7 @@ describe("auto compaction range", () => {
     });
 
     expect(range).not.toBeNull();
-    expect(range!.summaryIndex).toBe(1);
+    expect(range!.summaryIndex).toBe(4);
     expect(range!.cutoffIndex).toBe(3);
     expect(["user", "assistant"]).toContain(
       history[range!.summaryIndex].message.role,
@@ -126,9 +130,9 @@ describe("auto compaction range", () => {
     });
 
     expect(range).not.toBeNull();
-    expect(range!.summaryIndex).toBe(0);
+    expect(range!.summaryIndex).toBe(1);
     expect(range!.cutoffIndex).toBe(0);
-    expect(history[range!.summaryIndex].message.role).toBe("user");
+    expect(history[range!.summaryIndex].message.role).toBe("assistant");
   });
 
   test("compacts when the newest reply is smaller than the tail budget", () => {
@@ -150,7 +154,7 @@ describe("auto compaction range", () => {
     });
 
     expect(range).not.toBeNull();
-    expect(range!.summaryIndex).toBe(0);
+    expect(range!.summaryIndex).toBe(1);
     expect(range!.cutoffIndex).toBe(0);
   });
 
@@ -209,6 +213,7 @@ describe("auto compaction range", () => {
     expect(updatedHistory[range.summaryIndex].conversationSummary).toBe(
       summary,
     );
+    expect(range.summaryIndex).toBeGreaterThan(range.cutoffIndex);
     expect(updatedHistory[range.cutoffIndex].conversationSummaryCutoff).toBe(
       true,
     );
@@ -219,5 +224,212 @@ describe("auto compaction range", () => {
     expect(rebuilt.messages[0].content).toContain(summary);
     expect(rebuilt.messages[1].role).toBe("assistant");
     expect(rebuilt.messages[1].content).toContain("CONTINUATION_AFTER_TOOL");
+  });
+});
+
+describe("auto compaction triggers and guards", () => {
+  const largeHistory = (): ChatHistoryItem[] => [
+    {
+      message: { role: "user", content: "U".repeat(16000) },
+      contextItems: [],
+    },
+    {
+      message: { role: "assistant", content: "A".repeat(6000) },
+      contextItems: [],
+    },
+  ];
+
+  test("compacts after the idle limit even below the size threshold", () => {
+    const base = {
+      history: largeHistory(),
+      didPrune: false,
+      contextPercentage: 0.2,
+      idleThresholdMs: 5 * 60_000,
+    };
+    expect(getAutoCompactionRange({ ...base, idleMs: 4 * 60_000 })).toBeNull();
+    expect(
+      getAutoCompactionRange({ ...base, idleMs: 5 * 60_000 }),
+    ).not.toBeNull();
+  });
+
+  test("the idle trigger is off without a limit", () => {
+    expect(
+      getAutoCompactionRange({
+        history: largeHistory(),
+        didPrune: false,
+        contextPercentage: 0.2,
+        idleMs: 60 * 60_000,
+      }),
+    ).toBeNull();
+  });
+
+  test("prepares at a lower context threshold than compaction", () => {
+    expect(AUTO_COMPACT_PREPARE_THRESHOLD).toBeLessThan(AUTO_COMPACT_THRESHOLD);
+    expect(
+      getAutoCompactionRange({
+        history: largeHistory(),
+        didPrune: false,
+        contextPercentage: 0.5,
+        threshold: AUTO_COMPACT_PREPARE_THRESHOLD,
+      }),
+    ).not.toBeNull();
+    expect(
+      getAutoCompactionRange({
+        history: largeHistory(),
+        didPrune: false,
+        contextPercentage: 0.5,
+      }),
+    ).toBeNull();
+  });
+
+  test("blocks repeated compaction until enough new content arrives", () => {
+    const withSummary = (tailChars: number): ChatHistoryItem[] => [
+      {
+        message: { role: "user", content: "old" },
+        contextItems: [],
+        conversationSummary: "summary",
+        conversationSummaryCutoff: true,
+        conversationSummaryTailChars: tailChars,
+      },
+      {
+        message: { role: "user", content: "U".repeat(16000) },
+        contextItems: [],
+      },
+      {
+        message: { role: "assistant", content: "A".repeat(6000) },
+        contextItems: [],
+      },
+    ];
+    expect(
+      getAutoCompactionRange({
+        history: withSummary(3000),
+        didPrune: false,
+        contextPercentage: 0.9,
+      }),
+    ).toBeNull();
+    expect(
+      getAutoCompactionRange({
+        history: withSummary(2000),
+        didPrune: false,
+        contextPercentage: 0.9,
+      }),
+    ).not.toBeNull();
+  });
+
+  test("skips compaction that leaves too much of the conversation", () => {
+    const history: ChatHistoryItem[] = [
+      {
+        message: { role: "user", content: "U".repeat(3000) },
+        contextItems: [],
+      },
+      {
+        message: { role: "assistant", content: "A".repeat(17000) },
+        contextItems: [],
+      },
+    ];
+    expect(
+      getAutoCompactionRange({
+        history,
+        didPrune: false,
+        contextPercentage: 0.9,
+      }),
+    ).toBeNull();
+  });
+
+  test("stores the kept tail size and clears a prepared summary", () => {
+    const history = largeHistory();
+    const state = sessionReducer(
+      {
+        history,
+        preparedSummary: {
+          summary: "prepared",
+          summaryIndex: 0,
+          cutoffIndex: 0,
+          summaryMessageId: "a",
+          cutoffMessageId: "a",
+          activeChars: 22000,
+        },
+      } as any,
+      setConversationSummary({
+        index: 0,
+        cutoffIndex: 0,
+        summary: "fresh",
+        tailChars: 6000,
+      }),
+    );
+    expect(state.history[0].conversationSummary).toBe("fresh");
+    expect(state.history[0].conversationSummaryTailChars).toBe(6000);
+    expect(state.preparedSummary).toBeUndefined();
+  });
+
+  test("the size and prune triggers can be turned off", () => {
+    const history = largeHistory();
+    expect(
+      getAutoCompactionRange({
+        history,
+        didPrune: true,
+        contextPercentage: 0.9,
+        sizeTrigger: false,
+        pruneTrigger: false,
+      }),
+    ).toBeNull();
+    expect(
+      getAutoCompactionRange({
+        history,
+        didPrune: false,
+        contextPercentage: 0.9,
+        sizeTrigger: false,
+      }),
+    ).toBeNull();
+    expect(
+      getAutoCompactionRange({
+        history,
+        didPrune: true,
+        contextPercentage: 0.1,
+        pruneTrigger: false,
+      }),
+    ).toBeNull();
+    expect(
+      getAutoCompactionRange({
+        history,
+        didPrune: true,
+        contextPercentage: 0.1,
+        pruneTrigger: true,
+      }),
+    ).not.toBeNull();
+  });
+
+  test("the idle trigger still works when both other triggers are off", () => {
+    expect(
+      getAutoCompactionRange({
+        history: largeHistory(),
+        didPrune: true,
+        contextPercentage: 0.9,
+        sizeTrigger: false,
+        pruneTrigger: false,
+        idleMs: 5 * 60_000,
+        idleThresholdMs: 5 * 60_000,
+      }),
+    ).not.toBeNull();
+  });
+
+  test("uses the configured context threshold", () => {
+    const history = largeHistory();
+    expect(
+      getAutoCompactionRange({
+        history,
+        didPrune: false,
+        contextPercentage: 0.6,
+        threshold: 0.55,
+      }),
+    ).not.toBeNull();
+    expect(
+      getAutoCompactionRange({
+        history,
+        didPrune: false,
+        contextPercentage: 0.6,
+        threshold: 0.8,
+      }),
+    ).toBeNull();
   });
 });

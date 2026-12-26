@@ -1,4 +1,10 @@
 const DEFAULT_MAX_TOKENS = 4096;
+// Share of the context length used for maxTokens when the model config does not
+// set maxTokens. 25% is the same as contextLength / 4.
+const DEFAULT_MAX_TOKENS_PERCENT = 25;
+// Upper bound for the automatic maxTokens value when contextLength is large
+// and the model has no known completion limit.
+const MAX_AUTO_MAX_TOKENS = 32_768;
 const DEFAULT_CONTEXT_LENGTH = 32_768;
 const DEFAULT_TEMPERATURE = 0.5;
 const DEFAULT_PRUNING_LENGTH = 128000;
@@ -35,8 +41,10 @@ export {
   DEFAULT_MAX_BATCH_SIZE,
   DEFAULT_MAX_CHUNK_SIZE,
   DEFAULT_MAX_TOKENS,
+  DEFAULT_MAX_TOKENS_PERCENT,
   DEFAULT_PRUNING_LENGTH,
   DEFAULT_REASONING_TOKENS,
+  MAX_AUTO_MAX_TOKENS,
   MIN_RESPONSE_TOKENS,
   PROXY_URL,
 };

@@ -111,21 +111,29 @@ export class VsCodeMessenger {
       vscode.commands.executeCommand("aivenue.openInNewWindow");
     });
 
-    this.onWebview("acceptDiff", async ({ data: { filepath, streamId } }) => {
-      await vscode.commands.executeCommand(
-        "aivenue.acceptDiff",
-        filepath,
-        streamId,
-      );
-    });
+    this.onWebview(
+      "acceptDiff",
+      async ({ data: { filepath, streamId, toolCallId } }) => {
+        await vscode.commands.executeCommand(
+          "aivenue.acceptDiff",
+          filepath,
+          streamId,
+          toolCallId,
+        );
+      },
+    );
 
-    this.onWebview("rejectDiff", async ({ data: { filepath, streamId } }) => {
-      await vscode.commands.executeCommand(
-        "aivenue.rejectDiff",
-        filepath,
-        streamId,
-      );
-    });
+    this.onWebview(
+      "rejectDiff",
+      async ({ data: { filepath, streamId, toolCallId } }) => {
+        await vscode.commands.executeCommand(
+          "aivenue.rejectDiff",
+          filepath,
+          streamId,
+          toolCallId,
+        );
+      },
+    );
 
     this.onWebview("applyToFile", async ({ data }) => {
       const [verticalDiffManager, configHandler] = await Promise.all([

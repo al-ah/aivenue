@@ -38,10 +38,11 @@ export default function AcceptRejectAllButtons({
     }
 
     // Process all pending apply states
-    for (const { filepath = "", streamId } of pendingApplyStates) {
+    for (const { filepath = "", streamId, toolCallId } of pendingApplyStates) {
       ideMessenger.post(status, {
         filepath,
         streamId,
+        toolCallId,
       });
     }
 

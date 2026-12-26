@@ -20,7 +20,6 @@ import AivenueInputBox from "../../components/mainInput/AivenueInputBox";
 import { TIPPY_DIV_ID } from "../../components/mainInput/TipTapEditor/TipTapEditor";
 import { useOnboardingCard } from "../../components/OnboardingCard";
 import StepContainer from "../../components/StepContainer";
-import AutoCompactionNotice from "../../components/StepContainer/AutoCompactionNotice";
 import CompactionDivider from "../../components/StepContainer/CompactionDivider";
 import ConversationSummary from "../../components/StepContainer/ConversationSummary";
 import ThinkingIndicator from "../../components/StepContainer/ThinkingIndicator";
@@ -54,6 +53,7 @@ import { resolveEditorContent } from "../../components/mainInput/TipTapEditor/ut
 import { setDialogMessage, setShowDialog } from "../../redux/slices/uiSlice";
 import { RootState } from "../../redux/store";
 import { cancelStream } from "../../redux/thunks/cancelStream";
+import { forceRepaint } from "../../util/forceRepaint";
 import { getLocalStorage, setLocalStorage } from "../../util/localStorage";
 import { EmptyChatBody } from "./EmptyChatBody";
 import { ExploreDialogWatcher } from "./ExploreDialogWatcher";
@@ -116,6 +116,9 @@ export function Chat() {
     (store) => store.config.config.ui?.showSessionTabs,
   );
   const isStreaming = useAppSelector((state) => state.session.isStreaming);
+  const isCompacting = useAppSelector((state) =>
+    Object.values(state.session.compactionLoading).some(Boolean),
+  );
   const [stepsOpen] = useState<(boolean | undefined)[]>([]);
   const mainTextInputRef = useRef<HTMLInputElement>(null);
   const stepsDivRef = useRef<HTMLDivElement>(null);
@@ -169,6 +172,13 @@ export function Chat() {
       editorToClearOnSend?: Editor,
     ) => {
       const stateSnapshot = reduxStore.getState();
+      // Do not submit while a reply or a manual/automatic compaction is running.
+      if (
+        stateSnapshot.session.isStreaming ||
+        Object.values(stateSnapshot.session.compactionLoading).some(Boolean)
+      ) {
+        return;
+      }
       const latestPendingToolCalls = selectPendingToolCalls(stateSnapshot);
       const latestPendingApplyStates = selectDoneApplyStates(stateSnapshot);
       const isCurrentlyInEdit = stateSnapshot.session.isInEdit;
@@ -388,19 +398,18 @@ export function Chat() {
 
   const showScrollbar = showChatScrollbar ?? window.innerHeight > 5000;
 
-  // Keep a visible progress indicator while streaming, even when the last
-  // history item has nothing to show yet (tool result, empty thinking block)
   const lastHistoryItem = history.at(-1);
-  const lastRole = lastHistoryItem?.message.role;
-  const hasVisibleThinking =
-    lastRole === "thinking" &&
-    !!renderChatMessage(lastHistoryItem!.message).trim();
-  const showStreamingStatus =
-    isStreaming &&
-    !!lastHistoryItem &&
-    lastRole !== "assistant" &&
-    lastRole !== "user" &&
-    !hasVisibleThinking;
+  const showStatus = isStreaming || isCompacting;
+
+  // Clear stale webview paint after the live area changes size
+  const wasBusyRef = useRef(false);
+  useEffect(() => {
+    const busy = isStreaming || isCompacting;
+    if (wasBusyRef.current && !busy) {
+      forceRepaint();
+    }
+    wasBusyRef.current = busy;
+  }, [isStreaming, isCompacting]);
 
   return (
     <>
@@ -415,13 +424,7 @@ export function Chat() {
         {history
           .filter((item) => item.message.role !== "system")
           .map((item, index: number) => (
-            <div
-              key={item.message.id}
-              className="shrink-0"
-              style={{
-                minHeight: index === history.length - 1 ? "200px" : 0,
-              }}
-            >
+            <div key={item.message.id} className="shrink-0">
               <ErrorBoundary
                 FallbackComponent={fallbackRender}
                 onReset={() => {
@@ -432,18 +435,12 @@ export function Chat() {
               </ErrorBoundary>
               {index === history.length - 1 && (
                 <>
-                  <AutoCompactionNotice />
                   <InlineErrorMessage />
                   <UsageLimitNotice />
                 </>
               )}
             </div>
           ))}
-        {showStreamingStatus && lastHistoryItem && (
-          <div className="shrink-0">
-            <ThinkingIndicator historyItem={lastHistoryItem} />
-          </div>
-        )}
         {history.length === 0 && (
           <EmptyChatBody
             showOnboardingCard={onboardingCard.show}
@@ -453,6 +450,11 @@ export function Chat() {
                 : undefined
             }
           />
+        )}
+        {showStatus && (
+          <div className="shrink-0">
+            <ThinkingIndicator historyItem={lastHistoryItem} />
+          </div>
         )}
       </StepsDiv>
       {/* The setup screen stands alone until there is a model to chat with */}

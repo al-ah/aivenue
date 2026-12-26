@@ -172,7 +172,11 @@ const getCommandsMap: (
   }
 
   return {
-    "aivenue.acceptDiff": async (newFileUri?: string, streamId?: string) => {
+    "aivenue.acceptDiff": async (
+      newFileUri?: string,
+      streamId?: string,
+      toolCallId?: string,
+    ) => {
       void processDiff(
         "accept",
         sidebar,
@@ -181,10 +185,15 @@ const getCommandsMap: (
         verticalDiffManager,
         newFileUri,
         streamId,
+        toolCallId,
       );
     },
 
-    "aivenue.rejectDiff": async (newFileUri?: string, streamId?: string) => {
+    "aivenue.rejectDiff": async (
+      newFileUri?: string,
+      streamId?: string,
+      toolCallId?: string,
+    ) => {
       void processDiff(
         "reject",
         sidebar,
@@ -193,6 +202,7 @@ const getCommandsMap: (
         verticalDiffManager,
         newFileUri,
         streamId,
+        toolCallId,
       );
     },
     "aivenue.acceptVerticalDiffBlock": (fileUri?: string, index?: number) => {

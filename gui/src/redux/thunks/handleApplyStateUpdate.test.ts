@@ -205,6 +205,7 @@ describe("handleApplyStateUpdate", () => {
       expect(mockExtra.ideMessenger.post).toHaveBeenCalledWith("acceptDiff", {
         streamId: applyState.streamId,
         filepath: applyState.filepath,
+        toolCallId: applyState.toolCallId,
       });
     });
 
@@ -220,6 +221,7 @@ describe("handleApplyStateUpdate", () => {
       expect(mockExtra.ideMessenger.post).toHaveBeenCalledWith("acceptDiff", {
         streamId: applyState.streamId,
         filepath: applyState.filepath,
+        toolCallId: applyState.toolCallId,
       });
     });
 
@@ -281,6 +283,52 @@ describe("handleApplyStateUpdate", () => {
   });
 
   describe("closed status handling", () => {
+    it("continues after a close update that has no tool call id", async () => {
+      vi.mocked(selectApplyStateByToolCallId).mockReturnValue({
+        streamId: "chat-stream",
+        toolCallId: "test-tool-call",
+        status: "done",
+        filepath: "test.txt",
+      });
+      const toolCallState: ToolCallState = {
+        toolCallId: "test-tool-call",
+        status: "calling",
+        ...UNUSED_TOOL_CALL_PARAMS,
+      };
+      vi.mocked(selectToolCallById).mockReturnValue(toolCallState);
+      vi.mocked(findToolCallById).mockReturnValue(toolCallState);
+      mockGetState.mockReturnValue({
+        session: {
+          history: [],
+          codeBlockApplyStates: {
+            states: [
+              {
+                streamId: "chat-stream",
+                toolCallId: "test-tool-call",
+                status: "done",
+                filepath: "test.txt",
+              },
+            ],
+          },
+        },
+        config: { config: {} },
+      });
+
+      await handleApplyStateUpdate({
+        streamId: "chat-stream",
+        status: "closed",
+        filepath: "test.txt",
+        numDiffs: 1,
+      })(mockDispatch, mockGetState, mockExtra);
+
+      expect(acceptToolCall).toHaveBeenCalledWith({
+        toolCallId: "test-tool-call",
+      });
+      expect(streamResponseAfterToolCall).toHaveBeenCalledWith({
+        toolCallId: "test-tool-call",
+      });
+    });
+
     it("should handle accepted tool call closure", async () => {
       const toolCallState: ToolCallState = {
         toolCallId: "test-tool-call",

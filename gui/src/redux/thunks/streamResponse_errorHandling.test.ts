@@ -198,6 +198,7 @@ describe("streamResponseThunk", () => {
       ...noModelState,
       session: {
         ...noModelState.session,
+        lastActivityAt: expect.any(Number),
         streamAborter: expect.any(AbortController),
         history: [
           { ...noModelState.session.history[0], isGatheringContext: false },
@@ -511,6 +512,7 @@ describe("streamResponseThunk", () => {
       ...initialState,
       session: {
         ...initialState.session,
+        lastActivityAt: expect.any(Number),
         title: "Hello",
         history: [
           {
@@ -812,6 +814,8 @@ describe("streamResponseThunk", () => {
       ...initialState,
       session: {
         ...initialState.session,
+        inlineErrorMessage: undefined,
+        lastActivityAt: expect.any(Number),
         streamAborter: expect.any(AbortController),
         mainEditorContentTrigger: mockEditorState, // Editor content that triggered the request
       },

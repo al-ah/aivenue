@@ -204,7 +204,9 @@ class Asksage extends BaseLLM {
       tool_choice: toolChoice,
       reasoning_effort:
         options.reasoningEffort && options.reasoningEffort !== "off"
-          ? (options.reasoningEffort as "low" | "medium" | "high")
+          ? options.reasoningEffort === "xhigh"
+            ? "high"
+            : (options.reasoningEffort as "low" | "medium" | "high")
           : undefined,
       deep_agent_id: options.deepAgentId as number | undefined,
       streaming: options.streaming as boolean | undefined,

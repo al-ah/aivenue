@@ -164,6 +164,11 @@ export async function configYamlToAivenueConfig(options: {
 
   const localErrors: ConfigValidationError[] = [];
 
+  // Read the user setting before models are built, so the default maxTokens
+  // rule uses the share the user chose in settings.
+  const defaultMaxTokensPercent = new GlobalContext().getSharedConfig()
+    .defaultMaxTokensPercent;
+
   const aivenueConfig: AivenueConfig = {
     slashCommands: [],
     tools: getBaseToolDefinitions(),
@@ -293,6 +298,7 @@ export async function configYamlToAivenueConfig(options: {
         model,
         llmLogger,
         config: aivenueConfig,
+        defaultMaxTokensPercent,
       });
 
       if (model.roles?.includes("chat")) {

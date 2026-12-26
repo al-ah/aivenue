@@ -5,13 +5,30 @@ import { ToolTip } from "../../../components/gui/Tooltip";
 import { Button, Card, Divider, EmptyState } from "../../../components/ui";
 import { useAuth } from "../../../context/Auth";
 import { IdeMessengerContext } from "../../../context/IdeMessenger";
-import { useAppSelector } from "../../../redux/hooks";
+import { useAppDispatch, useAppSelector } from "../../../redux/hooks";
+import { setDialogMessage, setShowDialog } from "../../../redux/slices/uiSlice";
+import { ConfigExampleDialog } from "../components/ConfigExampleDialog";
 import { ConfigHeader } from "../components/ConfigHeader";
 
 export function ConfigsSection() {
   const { profiles, selectedProfile } = useAuth();
+  const dispatch = useAppDispatch();
   const ideMessenger = useContext(IdeMessengerContext);
   const configError = useAppSelector((state) => state.config.configError);
+
+  function handleShowExample() {
+    dispatch(setShowDialog(true));
+    dispatch(
+      setDialogMessage(
+        <ConfigExampleDialog
+          onClose={() => {
+            dispatch(setShowDialog(false));
+            dispatch(setDialogMessage(undefined));
+          }}
+        />,
+      ),
+    );
+  }
 
   function handleAddConfig() {
     void ideMessenger.request("config/newAssistantFile", undefined);
@@ -100,6 +117,24 @@ export function ConfigsSection() {
         ) : (
           <EmptyState message="No agents configured. Click the + button to add your first agent." />
         )}
+      </Card>
+
+      <Card className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="m-0 text-sm font-medium">Edit config manually</p>
+          <p className="text-description m-0 mt-0.5 text-xs">
+            See a full commented example with local and cloud models, MCP
+            servers, rules, prompts and other blocks.
+          </p>
+        </div>
+        <Button
+          variant="secondary"
+          size="sm"
+          className="my-0 shrink-0"
+          onClick={handleShowExample}
+        >
+          View example config
+        </Button>
       </Card>
     </>
   );

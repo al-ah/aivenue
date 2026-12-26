@@ -33,6 +33,23 @@ export const sharedConfigSchema = z
     notificationSound: z.boolean(),
     continueAfterToolRejection: z.boolean(),
     compactionMaxTokens: z.number().int().min(512).max(32768),
+    defaultMaxTokensPercent: z.number().int().min(5).max(50),
+    compactionTimeoutSeconds: z.number().int().min(5).max(600),
+    compactionMode: z.enum(["hybrid", "model", "mechanical"]),
+    autoCompactFallbackMechanical: z.boolean(),
+    mechanicalUserBudgetPercent: z.number().int().min(1).max(50),
+    mechanicalSummaryBudgetPercent: z.number().int().min(1).max(50),
+    mechanicalWorkingSetPercent: z.number().int().min(0).max(60),
+    mechanicalKeepRecentFiles: z.boolean(),
+    autoCompactOnIdle: z.boolean(),
+    autoCompactIdleMinutes: z.number().int().min(1).max(240),
+    autoCompactOnContext: z.boolean(),
+    autoCompactThresholdPercent: z.number().int().min(10).max(95),
+    autoCompactOnPrune: z.boolean(),
+    autoCompactBackgroundSummary: z.boolean(),
+    readFileContextLimit: z.boolean(),
+    readFileChunked: z.boolean(),
+    readFileChunkLines: z.number().int().min(1).max(10000),
     loopGuardGeneration: z.boolean(),
     loopGuardToolArgs: z.boolean(),
     loopGuardToolCalls: z.boolean(),
@@ -142,6 +159,66 @@ export function modifyAnyConfigWithSharedConfig<
   }
   if (sharedConfig.compactionMaxTokens !== undefined) {
     configCopy.ui.compactionMaxTokens = sharedConfig.compactionMaxTokens;
+  }
+  if (sharedConfig.defaultMaxTokensPercent !== undefined) {
+    configCopy.ui.defaultMaxTokensPercent =
+      sharedConfig.defaultMaxTokensPercent;
+  }
+  if (sharedConfig.compactionTimeoutSeconds !== undefined) {
+    configCopy.ui.compactionTimeoutSeconds =
+      sharedConfig.compactionTimeoutSeconds;
+  }
+  if (sharedConfig.compactionMode !== undefined) {
+    configCopy.ui.compactionMode = sharedConfig.compactionMode;
+  }
+  if (sharedConfig.autoCompactFallbackMechanical !== undefined) {
+    configCopy.ui.autoCompactFallbackMechanical =
+      sharedConfig.autoCompactFallbackMechanical;
+  }
+  if (sharedConfig.mechanicalUserBudgetPercent !== undefined) {
+    configCopy.ui.mechanicalUserBudgetPercent =
+      sharedConfig.mechanicalUserBudgetPercent;
+  }
+  if (sharedConfig.mechanicalSummaryBudgetPercent !== undefined) {
+    configCopy.ui.mechanicalSummaryBudgetPercent =
+      sharedConfig.mechanicalSummaryBudgetPercent;
+  }
+  if (sharedConfig.mechanicalWorkingSetPercent !== undefined) {
+    configCopy.ui.mechanicalWorkingSetPercent =
+      sharedConfig.mechanicalWorkingSetPercent;
+  }
+  if (sharedConfig.mechanicalKeepRecentFiles !== undefined) {
+    configCopy.ui.mechanicalKeepRecentFiles =
+      sharedConfig.mechanicalKeepRecentFiles;
+  }
+  if (sharedConfig.autoCompactOnIdle !== undefined) {
+    configCopy.ui.autoCompactOnIdle = sharedConfig.autoCompactOnIdle;
+  }
+  if (sharedConfig.autoCompactIdleMinutes !== undefined) {
+    configCopy.ui.autoCompactIdleMinutes = sharedConfig.autoCompactIdleMinutes;
+  }
+  if (sharedConfig.autoCompactOnContext !== undefined) {
+    configCopy.ui.autoCompactOnContext = sharedConfig.autoCompactOnContext;
+  }
+  if (sharedConfig.autoCompactThresholdPercent !== undefined) {
+    configCopy.ui.autoCompactThresholdPercent =
+      sharedConfig.autoCompactThresholdPercent;
+  }
+  if (sharedConfig.autoCompactOnPrune !== undefined) {
+    configCopy.ui.autoCompactOnPrune = sharedConfig.autoCompactOnPrune;
+  }
+  if (sharedConfig.autoCompactBackgroundSummary !== undefined) {
+    configCopy.ui.autoCompactBackgroundSummary =
+      sharedConfig.autoCompactBackgroundSummary;
+  }
+  if (sharedConfig.readFileContextLimit !== undefined) {
+    configCopy.ui.readFileContextLimit = sharedConfig.readFileContextLimit;
+  }
+  if (sharedConfig.readFileChunked !== undefined) {
+    configCopy.ui.readFileChunked = sharedConfig.readFileChunked;
+  }
+  if (sharedConfig.readFileChunkLines !== undefined) {
+    configCopy.ui.readFileChunkLines = sharedConfig.readFileChunkLines;
   }
   if (sharedConfig.loopGuardGeneration !== undefined) {
     configCopy.ui.loopGuardGeneration = sharedConfig.loopGuardGeneration;

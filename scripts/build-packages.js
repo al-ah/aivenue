@@ -64,7 +64,11 @@ async function buildPackage(packageName, cleanNodeModules = false) {
     }
   }
 
-  await runCommand(npmInstallCmd, packagePath, `${packageName} (install)`);
+  if (process.env.AIVENUE_SKIP_NPM_INSTALL === "1") {
+    console.log(`⏭️ ${packageName}: skipping npm install (offline build)`);
+  } else {
+    await runCommand(npmInstallCmd, packagePath, `${packageName} (install)`);
+  }
 
   return runCommand("npm run build", packagePath, `${packageName} (build)`);
 }

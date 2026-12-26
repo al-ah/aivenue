@@ -243,6 +243,9 @@ async function intermediateToFinalConfig({
   loadPromptFiles?: boolean;
 }): Promise<{ config: AivenueConfig; errors: ConfigValidationError[] }> {
   const errors: ConfigValidationError[] = [];
+  // User setting for the default maxTokens share of the context length.
+  const defaultMaxTokensPercent = new GlobalContext().getSharedConfig()
+    .defaultMaxTokensPercent;
   const workspaceDirs = await ide.getWorkspaceDirs();
   const getUriFromPath = (path: string) => {
     return resolveRelativePathInDir(path, ide, workspaceDirs);
@@ -259,6 +262,7 @@ async function intermediateToFinalConfig({
           ideSettings,
           llmLogger,
           config.completionOptions,
+          defaultMaxTokensPercent,
         );
         if (!llm) {
           return;
@@ -273,7 +277,12 @@ async function intermediateToFinalConfig({
                   {
                     ...desc,
                     model: modelName,
-                    title: modelName,
+                    // Keep the configured name so two AUTODETECT entries with
+                    // the same server model stay easy to tell apart.
+                    title:
+                      desc.title && desc.title !== modelName
+                        ? `${desc.title} · ${modelName}`
+                        : modelName,
                     isFromAutoDetect: true,
                   },
                   ide.readFile.bind(ide),
@@ -281,6 +290,7 @@ async function intermediateToFinalConfig({
                   ideSettings,
                   llmLogger,
                   copyOf(config.completionOptions),
+                  defaultMaxTokensPercent,
                 );
               }),
             );
@@ -351,6 +361,7 @@ async function intermediateToFinalConfig({
             ideSettings,
             llmLogger,
             config.completionOptions,
+            defaultMaxTokensPercent,
           );
           if (llm) {
             tabAutocompleteModels.push(llm);

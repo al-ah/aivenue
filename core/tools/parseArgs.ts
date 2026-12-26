@@ -157,6 +157,16 @@ export function getOptionalStringArg(
   return getStringArg(args, argName, allowEmpty);
 }
 
+export function getOptionalNumberArg(
+  args: any,
+  argName: string,
+): number | undefined {
+  if (!args || typeof args[argName] === "undefined" || args[argName] === null) {
+    return undefined;
+  }
+  return getNumberArg(args, argName);
+}
+
 export function getNumberArg(args: any, argName: string): number {
   if (!args || !(argName in args)) {
     throw new Error(`Argument \`${argName}\` is required (type number)`);

@@ -541,6 +541,10 @@ declare global {
      */
     useResponsesApi?: boolean;
 
+    // Share of the context length used for maxTokens when the model config
+    // does not set maxTokens
+    defaultMaxTokensPercent?: number;
+
     // Embedding options
     embeddingId?: string;
     maxEmbeddingChunkSize?: number;
@@ -1036,6 +1040,23 @@ declare global {
     notificationSound?: boolean;
     codeWrap?: boolean;
     compactionMaxTokens?: number;
+    defaultMaxTokensPercent?: number;
+    compactionTimeoutSeconds?: number;
+    compactionMode?: "hybrid" | "model" | "mechanical";
+    autoCompactFallbackMechanical?: boolean;
+    mechanicalUserBudgetPercent?: number;
+    mechanicalSummaryBudgetPercent?: number;
+    mechanicalWorkingSetPercent?: number;
+    mechanicalKeepRecentFiles?: boolean;
+    autoCompactOnIdle?: boolean;
+    autoCompactIdleMinutes?: number;
+    autoCompactOnContext?: boolean;
+    autoCompactThresholdPercent?: number;
+    autoCompactOnPrune?: boolean;
+    autoCompactBackgroundSummary?: boolean;
+    readFileContextLimit?: boolean;
+    readFileChunked?: boolean;
+    readFileChunkLines?: number;
     loopGuardGeneration?: boolean;
     loopGuardToolArgs?: boolean;
     loopGuardToolCalls?: boolean;

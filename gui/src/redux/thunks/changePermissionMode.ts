@@ -26,6 +26,7 @@ export const changePermissionMode = createAsyncThunk<
       extra.ideMessenger.post("acceptDiff", {
         filepath: diff.filepath ?? "",
         streamId: diff.streamId,
+        ...(diff.toolCallId ? { toolCallId: diff.toolCallId } : {}),
       });
     }
 

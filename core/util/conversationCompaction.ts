@@ -2,10 +2,31 @@ import { ChatHistoryItem, ChatMessage, ILLM, ToolResultChatMessage } from "..";
 import { HistoryManager } from "./history";
 import { findConversationSummaryCutoff } from "./conversationSummary";
 import { stripImages } from "./messageContent";
+import {
+  buildMechanicalSummary,
+  type MechanicalCompactionOptions,
+} from "./mechanicalCompaction";
+
+export type CompactionMode = "hybrid" | "model" | "mechanical";
 
 export const DEFAULT_COMPACTION_MAX_TOKENS = 4096;
 export const MIN_COMPACTION_MAX_TOKENS = 512;
 export const MAX_COMPACTION_MAX_TOKENS = 32768;
+/** Model summary calls fall back to the mechanical summary after this time. */
+export const DEFAULT_COMPACTION_TIMEOUT_SECONDS = 600;
+export const MIN_COMPACTION_TIMEOUT_SECONDS = 5;
+export const MAX_COMPACTION_TIMEOUT_SECONDS = 600;
+
+export function resolveCompactionTimeoutMs(timeoutSeconds?: number): number {
+  const seconds =
+    typeof timeoutSeconds === "number" && Number.isFinite(timeoutSeconds)
+      ? Math.min(
+          MAX_COMPACTION_TIMEOUT_SECONDS,
+          Math.max(MIN_COMPACTION_TIMEOUT_SECONDS, Math.floor(timeoutSeconds)),
+        )
+      : DEFAULT_COMPACTION_TIMEOUT_SECONDS;
+  return seconds * 1000;
+}
 
 function resolveCompactionMaxTokens(maxTokens?: number): number {
   if (
@@ -48,6 +69,16 @@ export interface CompactionParams {
   currentModel: ILLM;
   /** Maximum tokens for the summary. Defaults to DEFAULT_COMPACTION_MAX_TOKENS. */
   maxTokens?: number;
+  /** Compaction mode. Defaults to model-only for direct callers. */
+  mode?: CompactionMode;
+  /** Use the mechanical summary when the model call fails in hybrid mode. */
+  fallbackToMechanical?: boolean;
+  /** Budgets for the mechanical summary. */
+  mechanicalOptions?: MechanicalCompactionOptions;
+  /** Aborts the model call, for example on timeout or background cancellation. */
+  signal?: AbortSignal;
+  /** Aborted when the user cancels compaction; disables mechanical fallback. */
+  cancellationSignal?: AbortSignal;
 }
 
 function buildCompactionMessages(
@@ -126,9 +157,13 @@ export async function summarizeChatHistory(
   history: ChatHistoryItem[],
   currentModel: ILLM,
   maxTokens?: number,
+  signal?: AbortSignal,
 ): Promise<string> {
   if (history.length === 0) {
     throw new Error("No conversation history to compact");
+  }
+  if (signal?.aborted) {
+    throw new Error("Conversation compaction was cancelled");
   }
 
   const messages = buildCompactionMessages(history);
@@ -139,14 +174,18 @@ export async function summarizeChatHistory(
 
   const response = await currentModel.chat(
     [...messages, compactionPrompt],
-    new AbortController().signal,
+    signal ?? new AbortController().signal,
     {
       reasoning: false,
       maxTokens: resolveCompactionMaxTokens(maxTokens),
     },
   );
 
-  return stripImages(response.content).trim();
+  const summary = stripImages(response.content).trim();
+  if (!summary) {
+    throw new Error("Model returned an empty conversation summary");
+  }
+  return summary;
 }
 
 /**
@@ -157,11 +196,13 @@ export async function summarizeChatMessages(
   messages: ChatMessage[],
   currentModel: ILLM,
   maxTokens?: number,
+  signal?: AbortSignal,
 ): Promise<string> {
   return summarizeChatHistory(
     messages.map((message) => ({ message, contextItems: [] })),
     currentModel,
     maxTokens,
+    signal,
   );
 }
 
@@ -178,6 +219,11 @@ export async function compactConversation({
   historyManager,
   currentModel,
   maxTokens,
+  mode = "model",
+  fallbackToMechanical = false,
+  mechanicalOptions,
+  signal,
+  cancellationSignal,
 }: CompactionParams): Promise<void> {
   // Get the current session
   const session = historyManager.load(sessionId);
@@ -185,11 +231,33 @@ export async function compactConversation({
     throw new Error(`No conversation history item at index ${index}`);
   }
 
-  const summary = await summarizeChatHistory(
-    session.history.slice(0, index + 1),
-    currentModel,
-    maxTokens,
-  );
+  const historyPrefix = session.history.slice(0, index + 1);
+  let summary: string;
+  if (mode === "mechanical") {
+    summary = buildMechanicalSummary(historyPrefix, mechanicalOptions);
+  } else {
+    try {
+      summary = await summarizeChatHistory(
+        historyPrefix,
+        currentModel,
+        maxTokens,
+        signal,
+      );
+    } catch (error) {
+      if (
+        mode === "hybrid" &&
+        fallbackToMechanical &&
+        !cancellationSignal?.aborted
+      ) {
+        summary = buildMechanicalSummary(historyPrefix, mechanicalOptions);
+      } else {
+        throw error;
+      }
+    }
+  }
+  if (cancellationSignal?.aborted) {
+    throw new Error("Conversation compaction was cancelled");
+  }
 
   // Update the target message with the conversation summary and mark it as
   // the cutoff for the new summary.

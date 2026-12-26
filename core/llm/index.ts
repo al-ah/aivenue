@@ -50,7 +50,9 @@ import {
   DEFAULT_MAX_BATCH_SIZE,
   DEFAULT_MAX_CHUNK_SIZE,
   DEFAULT_MAX_TOKENS,
+  DEFAULT_MAX_TOKENS_PERCENT,
   LLMConfigurationStatuses,
+  MAX_AUTO_MAX_TOKENS,
 } from "./constants.js";
 import {
   compileChatMessages,
@@ -198,6 +200,10 @@ export abstract class BaseLLM implements ILLM {
   lastRequestId: string | undefined;
 
   private _llmOptions: LLMOptions;
+  protected userSetContextLength: boolean;
+  protected userSetMaxTokens: boolean;
+  private _llmInfoMaxCompletionTokens: number | undefined;
+  private _defaultMaxTokensPercent: number;
 
   protected openaiAdapter?: BaseLlmApi;
 
@@ -223,21 +229,18 @@ export abstract class BaseLLM implements ILLM {
     this.baseAgentSystemMessage = options.baseAgentSystemMessage;
     this.basePlanSystemMessage = options.basePlanSystemMessage;
     this.baseChatSystemMessage = options.baseChatSystemMessage;
+    this.userSetContextLength = _options.contextLength !== undefined;
+    this.userSetMaxTokens = _options.completionOptions?.maxTokens !== undefined;
+    this._llmInfoMaxCompletionTokens = llmInfo?.maxCompletionTokens;
+    this._defaultMaxTokensPercent =
+      options.defaultMaxTokensPercent ?? DEFAULT_MAX_TOKENS_PERCENT;
     this._contextLength = options.contextLength ?? llmInfo?.contextLength;
     this.maxStopWords = options.maxStopWords ?? this.maxStopWords;
     this.completionOptions = {
       ...options.completionOptions,
       model: options.model || "gpt-4",
       maxTokens:
-        options.completionOptions?.maxTokens ??
-        (llmInfo?.maxCompletionTokens
-          ? Math.min(
-              llmInfo.maxCompletionTokens,
-              // Even if the model has a large maxTokens, we don't want to use that every time,
-              // because it takes away from the context length
-              this.contextLength / 4,
-            )
-          : DEFAULT_MAX_TOKENS),
+        options.completionOptions?.maxTokens ?? this.getDefaultMaxTokens(),
     };
     this.requestOptions = options.requestOptions;
     this.promptTemplates = {
@@ -301,6 +304,55 @@ export abstract class BaseLLM implements ILLM {
 
   get contextLength() {
     return this._contextLength ?? DEFAULT_CONTEXT_LENGTH;
+  }
+
+  /**
+   * maxTokens used when the config does not set one. Respect the known model
+   * completion limit, and scale with a large context length when the limit is
+   * unknown (for example local models served over an OpenAI-compatible API).
+   */
+  private getDefaultMaxTokens(
+    maxCompletionTokens = this._llmInfoMaxCompletionTokens,
+  ): number {
+    const percent = Math.min(
+      Math.max(this._defaultMaxTokensPercent ?? DEFAULT_MAX_TOKENS_PERCENT, 1),
+      100,
+    );
+    const contextShare = Math.floor((this.contextLength * percent) / 100);
+    if (maxCompletionTokens) {
+      // Even if the model has a large maxTokens, we don't want to use that every time,
+      // because it takes away from the context length
+      return Math.min(maxCompletionTokens, contextShare);
+    }
+    if (this.contextLength > DEFAULT_CONTEXT_LENGTH) {
+      return Math.min(contextShare, MAX_AUTO_MAX_TOKENS);
+    }
+    return DEFAULT_MAX_TOKENS;
+  }
+
+  /**
+   * Load context length and completion limit from the model server. Providers
+   * that expose model metadata override this method. Called while the config
+   * loads, before the first chat request.
+   */
+  async refreshModelMetadata(): Promise<void> {}
+
+  /**
+   * Apply metadata read from the model server. Values set by the user in
+   * config.yaml are never overwritten.
+   */
+  protected applyRemoteModelMetadata(info: {
+    contextLength?: number;
+    maxCompletionTokens?: number;
+  }): void {
+    if (!this.userSetContextLength && info.contextLength) {
+      this._contextLength = info.contextLength;
+    }
+    if (!this.userSetMaxTokens) {
+      this.completionOptions.maxTokens = this.getDefaultMaxTokens(
+        info.maxCompletionTokens ?? this._llmInfoMaxCompletionTokens,
+      );
+    }
   }
 
   getConfigurationStatus() {

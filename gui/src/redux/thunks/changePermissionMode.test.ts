@@ -60,7 +60,7 @@ function setup() {
   return { store, ideMessenger, post };
 }
 
-it("approves only eligible pending requests on transition to allow all", async () => {
+it("approves pending safe and ask tools in allow-all mode but skips disabled ones", async () => {
   const { store, ideMessenger, post } = setup();
   ideMessenger.responseHandlers["tools/evaluatePolicy"] = async ({
     toolName,
@@ -82,9 +82,13 @@ it("approves only eligible pending requests on transition to allow all", async (
   store.dispatch(updateApplyState({ streamId: "other", status: "streaming" }));
   await store.dispatch(changePermissionMode("allowAll")).unwrap();
   await store.dispatch(changePermissionMode("allowAll")).unwrap();
-  expect(callToolById).toHaveBeenCalledTimes(1);
+  expect(callToolById).toHaveBeenCalledTimes(2);
   expect(callToolById).toHaveBeenCalledWith({
     toolCallId: "safe",
+    isAutoApproved: true,
+  });
+  expect(callToolById).toHaveBeenCalledWith({
+    toolCallId: "ask",
     isAutoApproved: true,
   });
   expect(post).toHaveBeenCalledTimes(1);
@@ -94,7 +98,7 @@ it("approves only eligible pending requests on transition to allow all", async (
   });
 });
 
-it("approves pending safe and ask tools in auto mode but skips disabled ones", async () => {
+it("approves pending safe tools in Skip Ask First mode but still asks for security checks", async () => {
   const { store, ideMessenger, post } = setup();
   ideMessenger.responseHandlers["tools/evaluatePolicy"] = async ({
     toolName,
@@ -114,13 +118,9 @@ it("approves pending safe and ask tools in auto mode but skips disabled ones", a
     }),
   );
   await store.dispatch(changePermissionMode("auto")).unwrap();
-  expect(callToolById).toHaveBeenCalledTimes(2);
+  expect(callToolById).toHaveBeenCalledTimes(1);
   expect(callToolById).toHaveBeenCalledWith({
     toolCallId: "safe",
-    isAutoApproved: true,
-  });
-  expect(callToolById).toHaveBeenCalledWith({
-    toolCallId: "ask",
     isAutoApproved: true,
   });
   expect(post).toHaveBeenCalledWith("acceptDiff", {

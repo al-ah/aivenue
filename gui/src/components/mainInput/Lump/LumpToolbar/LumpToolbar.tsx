@@ -179,8 +179,8 @@ export function LumpToolbar() {
     isApprovalKeyTarget(event, editor.mainEditor.view.dom);
 
   const acceptPendingDiffs = () => {
-    for (const { filepath = "", streamId } of pendingApplyStates) {
-      ideMessenger.post("acceptDiff", { filepath, streamId });
+    for (const { filepath = "", streamId, toolCallId } of pendingApplyStates) {
+      ideMessenger.post("acceptDiff", { filepath, streamId, toolCallId });
     }
   };
 
@@ -194,8 +194,8 @@ export function LumpToolbar() {
         );
       }
     }
-    for (const { filepath = "", streamId } of pendingApplyStates) {
-      ideMessenger.post("rejectDiff", { filepath, streamId });
+    for (const { filepath = "", streamId, toolCallId } of pendingApplyStates) {
+      ideMessenger.post("rejectDiff", { filepath, streamId, toolCallId });
     }
   };
 
@@ -343,9 +343,10 @@ export function LumpToolbar() {
     );
   }
 
-  // A plain reply is stopped from the composer's stop key
+  // A plain reply is stopped from the composer's stop key. Keep the config
+  // toolbar in place while streaming so the composer does not jump at the end.
   if (isStreaming) {
-    return null;
+    return <BlockSettingsTopToolbar />;
   }
 
   if (pendingToolCalls.length > 0) {

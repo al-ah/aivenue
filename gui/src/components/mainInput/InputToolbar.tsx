@@ -60,8 +60,11 @@ function InputToolbar(props: InputToolbarProps) {
   const isInEdit = useAppSelector((store) => store.session.isInEdit);
   const mode = useAppSelector((store) => store.session.mode);
   const codeToEdit = useAppSelector((store) => store.editModeState.codeToEdit);
+  const isCompacting = useAppSelector((store) =>
+    Object.values(store.session.compactionLoading).some(Boolean),
+  );
   const isEnterDisabled =
-    props.disabled || (isInEdit && codeToEdit.length === 0);
+    props.disabled || isCompacting || (isInEdit && codeToEdit.length === 0);
   // Sending is blocked while a reply streams, so the send key becomes stop
   const isStreaming = useAppSelector((store) => store.session.isStreaming);
   const showStop = !!props.isMainInput && isStreaming;
@@ -108,7 +111,7 @@ function InputToolbar(props: InputToolbarProps) {
               </HoverItem>
             </ToolTip>
           )}
-          <div className="xs:flex text-description -mb-1 hidden items-center transition-colors duration-200">
+          <div className="xs:flex text-description hidden h-[18px] items-center transition-colors duration-200">
             {props.toolbarOptions?.hideImageUpload ||
               (supportsImages && (
                 <>

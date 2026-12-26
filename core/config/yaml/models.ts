@@ -52,11 +52,13 @@ async function modelConfigToBaseLLM({
   llmLogger,
   config,
   isFromAutoDetect,
+  defaultMaxTokensPercent,
 }: {
   model: ModelConfig;
   llmLogger: ILLMLogger;
   config: AivenueConfig;
   isFromAutoDetect?: boolean;
+  defaultMaxTokensPercent?: number;
 }): Promise<BaseLLM | undefined> {
   const cls = getModelClass(model);
 
@@ -103,6 +105,7 @@ async function modelConfigToBaseLLM({
       nextEdit: model.capabilities?.includes("next_edit"),
     },
     autocompleteOptions: model.autocompleteOptions,
+    defaultMaxTokensPercent,
     isFromAutoDetect,
     requestOptions: mergedRequestOptions,
   };
@@ -139,6 +142,9 @@ async function modelConfigToBaseLLM({
   }
 
   const llm = new cls(options);
+  if (typeof llm.refreshModelMetadata === "function") {
+    await llm.refreshModelMetadata();
+  }
   return llm;
 }
 
@@ -147,11 +153,13 @@ async function autodetectModels({
   model,
   llmLogger,
   config,
+  defaultMaxTokensPercent,
 }: {
   llm: BaseLLM;
   model: ModelConfig;
   llmLogger: ILLMLogger;
   config: AivenueConfig;
+  defaultMaxTokensPercent?: number;
 }): Promise<BaseLLM[]> {
   try {
     const modelNames = await llm.listModels();
@@ -165,11 +173,17 @@ async function autodetectModels({
           model: {
             ...model,
             model: modelName,
-            name: modelName,
+            // Keep the configured name so two AUTODETECT entries with the
+            // same server model stay easy to tell apart in the model list.
+            name:
+              model.name && model.name !== modelName
+                ? `${model.name} · ${modelName}`
+                : modelName,
           },
           llmLogger,
           config,
           isFromAutoDetect: true,
+          defaultMaxTokensPercent,
         });
       }),
     );
@@ -184,15 +198,18 @@ export async function llmsFromModelConfig({
   model,
   llmLogger,
   config,
+  defaultMaxTokensPercent,
 }: {
   model: ModelConfig;
   llmLogger: ILLMLogger;
   config: AivenueConfig;
+  defaultMaxTokensPercent?: number;
 }): Promise<BaseLLM[]> {
   const baseLlm = await modelConfigToBaseLLM({
     model,
     llmLogger,
     config,
+    defaultMaxTokensPercent,
   });
   if (!baseLlm) {
     return [];
@@ -204,6 +221,7 @@ export async function llmsFromModelConfig({
       model,
       llmLogger,
       config,
+      defaultMaxTokensPercent,
     });
     return models;
   } else {

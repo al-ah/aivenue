@@ -25,6 +25,7 @@ const EFFORT_OPTIONS: { value: EffortValue; label: string }[] = [
   { value: "low", label: "Low" },
   { value: "medium", label: "Medium" },
   { value: "high", label: "High" },
+  { value: "xhigh", label: "xHigh" },
 ];
 
 const TEMPERATURE_OPTIONS: { value: TemperatureValue; label: string }[] = [

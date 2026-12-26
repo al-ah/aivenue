@@ -177,6 +177,7 @@ test(
     expect(messengerPostSpy).toHaveBeenCalledWith("acceptDiff", {
       streamId,
       filepath: EDIT_FILE_URI,
+      toolCallId: EDIT_TOOL_CALL_ID,
     });
 
     // Close the stream - this should trigger the streaming response

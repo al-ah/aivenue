@@ -3,8 +3,11 @@ import { getUriPathBasename } from "../../util/uri";
 
 import { ToolImpl } from ".";
 import { throwIfFileIsSecurityConcern } from "../../indexing/ignore";
-import { getStringArg } from "../parseArgs";
-import { fitFileToHalfOfContext } from "./readFileLimit";
+import { getOptionalNumberArg, getStringArg } from "../parseArgs";
+import {
+  DEFAULT_READ_FILE_CHUNK_LINES,
+  limitReadFileContent,
+} from "./readFileLimit";
 import { AivenueError, AivenueErrorReason } from "../../util/errors";
 
 export const readFileImpl: ToolImpl = async (args, extras) => {
@@ -22,10 +25,20 @@ export const readFileImpl: ToolImpl = async (args, extras) => {
   // Security check on the resolved display path
   throwIfFileIsSecurityConcern(resolvedPath.displayPath);
 
-  const content = await fitFileToHalfOfContext(
+  const offset = getOptionalNumberArg(args, "offset");
+  const limit = getOptionalNumberArg(args, "limit");
+  const ui = extras.config.ui;
+  const content = await limitReadFileContent(
     resolvedPath.displayPath,
     await extras.ide.readFile(resolvedPath.uri),
     extras.config.selectedModelByRole.chat,
+    {
+      chunked: ui?.readFileChunked !== false,
+      chunkLines: ui?.readFileChunkLines ?? DEFAULT_READ_FILE_CHUNK_LINES,
+      contextLimit: ui?.readFileContextLimit !== false,
+      offset: offset !== undefined && offset > 0 ? offset : undefined,
+      limit: limit !== undefined && limit > 0 ? limit : undefined,
+    },
   );
 
   return [

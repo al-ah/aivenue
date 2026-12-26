@@ -7,21 +7,75 @@ import {
 } from "./uri";
 
 /*
-  This function takes a relative (to workspace) filepath
-  And checks each workspace for if it exists or not
+  This function takes a relative (to workspace) filepath, or an absolute path
+  or file:// URI, and checks each workspace for if it exists or not.
   Only returns fully resolved URI if it exists
 */
 export async function resolveRelativePathInDir(
-  path: string,
+  rawPath: string,
   ide: IDE,
   dirUriCandidates?: string[],
 ): Promise<string | undefined> {
+  const inputPath = rawPath.trim();
+
+  if (inputPath.startsWith("file://")) {
+    return (await ide.fileExists(inputPath)) ? inputPath : undefined;
+  }
+
+  // Models sometimes send an absolute path even when the tool asks for a
+  // workspace-relative path. Appending it to the workspace makes a path such
+  // as file:///workspace/C%3A/Users/... that never exists. Build the file URI
+  // by hand: this module also runs in the browser (GUI), where Node's path
+  // helpers are not available.
+  const absoluteUri = absolutePathToFileUri(inputPath);
+  if (absoluteUri) {
+    return (await ide.fileExists(absoluteUri)) ? absoluteUri : undefined;
+  }
+
   const dirs = dirUriCandidates ?? (await ide.getWorkspaceDirs());
   for (const dirUri of dirs) {
-    const fullUri = joinPathsToUri(dirUri, path);
+    const fullUri = joinPathsToUri(dirUri, inputPath);
     if (await ide.fileExists(fullUri)) {
       return fullUri;
     }
+  }
+
+  return undefined;
+}
+
+function encodePathSegments(pathValue: string): string {
+  return pathValue
+    .split("/")
+    .filter((segment) => segment.length > 0)
+    .map((segment) => encodeURIComponent(segment))
+    .join("/");
+}
+
+/** Returns a file:// URI for an absolute OS path, or undefined for a relative path. */
+function absolutePathToFileUri(inputPath: string): string | undefined {
+  // Windows drive path: C:\folder\file or C:/folder/file
+  const windowsDrive = /^([a-zA-Z]):[\\/](.*)$/.exec(inputPath);
+  if (windowsDrive) {
+    const drive = windowsDrive[1].toUpperCase();
+    const rest = encodePathSegments(windowsDrive[2].replace(/\\/g, "/"));
+    return `file:///${drive}:/${rest}`;
+  }
+
+  // Windows UNC path: \\server\share\file
+  if (inputPath.startsWith("\\\\") || inputPath.startsWith("//")) {
+    const rest = inputPath.slice(2).replace(/\\/g, "/");
+    const slashIndex = rest.indexOf("/");
+    if (slashIndex <= 0) {
+      return undefined;
+    }
+    const host = encodeURIComponent(rest.slice(0, slashIndex));
+    const pathPart = encodePathSegments(rest.slice(slashIndex + 1));
+    return `file://${host}/${pathPart}`;
+  }
+
+  // POSIX absolute path: /folder/file
+  if (inputPath.startsWith("/")) {
+    return `file:///${encodePathSegments(inputPath)}`;
   }
 
   return undefined;
@@ -38,7 +92,12 @@ export async function inferResolvedUriFromRelativePath(
   ide: IDE,
   dirCandidates?: string[],
 ): Promise<string> {
-  const relativePath = _relativePath.trim().replaceAll("\\", "/");
+  const trimmedPath = _relativePath.trim();
+  const absoluteUri = absolutePathToFileUri(trimmedPath);
+  if (absoluteUri) {
+    return absoluteUri;
+  }
+  const relativePath = trimmedPath.replaceAll("\\", "/");
   const dirs = dirCandidates ?? (await ide.getWorkspaceDirs());
 
   if (dirs.length === 0) {

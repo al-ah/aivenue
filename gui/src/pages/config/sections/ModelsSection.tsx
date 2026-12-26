@@ -3,10 +3,12 @@ import { ModelDescription } from "core";
 import { useContext, useState } from "react";
 import Shortcut from "../../../components/gui/Shortcut";
 import { useEditModel } from "../../../components/mainInput/Lump/useEditBlock";
-import { Card, Divider, Toggle } from "../../../components/ui";
+import { Button, Card, Divider, Toggle } from "../../../components/ui";
 import { useAuth } from "../../../context/Auth";
 import { IdeMessengerContext } from "../../../context/IdeMessenger";
 import { AddModelForm } from "../../../forms/AddModelForm";
+import { ModelSetupWizard } from "../../../forms/ModelSetupWizard";
+import { isLocalModelDescription } from "../../../forms/modelSetupConfig";
 import { useAppDispatch, useAppSelector } from "../../../redux/hooks";
 import { setDialogMessage, setShowDialog } from "../../../redux/slices/uiSlice";
 import { updateSelectedModelByRole } from "../../../redux/thunks/updateSelectedModelByRole";
@@ -54,7 +56,30 @@ export function ModelsSection() {
     );
   }
 
-  const handleConfigureModel = useEditModel();
+  function handleOpenSetup(model: ModelDescription | null) {
+    dispatch(setShowDialog(true));
+    dispatch(
+      setDialogMessage(
+        <ModelSetupWizard
+          initialModel={model}
+          onDone={() => {
+            dispatch(setShowDialog(false));
+            dispatch(setDialogMessage(undefined));
+          }}
+        />,
+      ),
+    );
+  }
+
+  const editModel = useEditModel();
+  // The wizard is for local servers only. Cloud models open the config file.
+  const handleConfigureModel = (model: ModelDescription | null) => {
+    if (model && !isLocalModelDescription(model)) {
+      editModel(model);
+      return;
+    }
+    handleOpenSetup(model);
+  };
 
   function handleAddModel() {
     dispatch(setShowDialog(true));
@@ -76,6 +101,26 @@ export function ModelsSection() {
         onAddClick={handleAddModel}
         addButtonTooltip="Add model"
       />
+
+      <Card className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="m-0 text-sm font-medium">
+            Connect a local model with a guided form
+          </p>
+          <p className="text-description m-0 mt-0.5 text-xs">
+            No YAML editing needed. Pick your local server, enter the address
+            and choose the roles for the model.
+          </p>
+        </div>
+        <Button
+          variant="secondary"
+          size="sm"
+          className="my-0 shrink-0"
+          onClick={() => handleOpenSetup(null)}
+        >
+          Open local setup wizard
+        </Button>
+      </Card>
 
       <Card>
         <ModelRoleRow

@@ -33,12 +33,45 @@ export async function evaluateToolPolicy(
     return { policy: "disabled", toolCallState };
   }
   if (isEditTool(toolName)) {
-    return { policy: "allowedWithoutPermission", toolCallState };
+    // In default mode an edit is only applied after the user accepts its diff.
+    if (permissionMode === "default") {
+      return { policy: "allowedWithoutPermission", toolCallState };
+    }
+    // Skip Ask First must still ask when an edit targets a file outside the
+    // workspace. Allow all skips that prompt, but keeps disabled tools off.
+    const editResult = await ideMessenger.request("tools/evaluatePolicy", {
+      toolName,
+      basePolicy: "allowedWithoutPermission",
+      parsedArgs: toolCallState.parsedArgs,
+      processedArgs: toolCallState.processedArgs,
+    });
+    if (editResult.status === "error") {
+      console.error(
+        `Error evaluating tool policy for ${toolName}`,
+        editResult.error,
+      );
+      return { policy: "disabled", toolCallState };
+    }
+    const editPolicy = editResult.content.policy;
+    const editDisplayValue = editResult.content.displayValue;
+    if (permissionMode === "allowAll") {
+      return {
+        policy:
+          editPolicy === "disabled" ? "disabled" : "allowedWithoutPermission",
+        displayValue: editDisplayValue,
+        toolCallState,
+      };
+    }
+    return {
+      policy: editPolicy,
+      displayValue: editDisplayValue,
+      toolCallState,
+    };
   }
 
-  // Both "allowAll" and "auto" ignore per-tool ask/auto settings.
-  // "allowAll" still lets dynamic security checks raise a tool to
-  // allowedWithPermission, while "auto" bypasses those approval prompts too.
+  // Both "allowAll" and "auto" (Skip Ask First) ignore per-tool ask/auto
+  // settings. "auto" still lets dynamic security checks raise a tool to
+  // allowedWithPermission, while "allowAll" bypasses those prompts too.
   const bypassConfiguredApproval =
     permissionMode === "allowAll" || permissionMode === "auto";
   const basePolicy = bypassConfiguredApproval
@@ -60,8 +93,8 @@ export async function evaluateToolPolicy(
   const dynamicPolicy = result.content.policy;
   const displayValue = result.content.displayValue;
 
-  if (permissionMode === "auto") {
-    // Auto ignores approval prompts, but still respects disabled/blocked tools.
+  if (permissionMode === "allowAll") {
+    // Allow all skips every approval prompt, but blocked tools stay blocked.
     return {
       policy:
         dynamicPolicy === "disabled" ? "disabled" : "allowedWithoutPermission",

@@ -53,9 +53,15 @@ export function remarkTables() {
         positions.push({ start, end: bufferString.length, node: item });
       });
 
+      // Keep each group unambiguous: cells are split only on '|' so long
+      // single-line text with many pipes cannot cause regex backtracking.
       const tableRegex =
-        /((?:\| *[^|\r\n]+ *)+\|)(?:\r?\n)((?:\|[ :]?-+[ :]?)+\|)((?:(?:\r?\n)(?:\| *[^|\r\n]+ *)+\|)+)/g;
-      //// header                // newline // |:---|----:|      // new line  // table rows
+        /((?:\|[^|\r\n]*)+\|)\r?\n((?:\|[ \t:]*-+[ \t:]*)+)\|((?:\r?\n(?:\|[^|\r\n]*)+\|)+)/g;
+
+      // A table needs a header line and a separator line.
+      if (!bufferString.includes("\n")) {
+        return;
+      }
 
       // prevent modifying if no markdown tables are present
       if (!bufferString.match(tableRegex)) {

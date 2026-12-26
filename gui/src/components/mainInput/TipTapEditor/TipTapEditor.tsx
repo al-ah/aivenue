@@ -55,6 +55,9 @@ function TipTapEditorInner(props: TipTapEditorProps) {
 
   const defaultModel = useAppSelector(selectSelectedChatModel);
   const isStreaming = useAppSelector((state) => state.session.isStreaming);
+  const isCompacting = useAppSelector((state) =>
+    Object.values(state.session.compactionLoading).some(Boolean),
+  );
   const historyLength = useAppSelector((store) => store.session.history.length);
   const isInEdit = useAppSelector((store) => store.session.isInEdit);
 
@@ -302,7 +305,7 @@ function TipTapEditorInner(props: TipTapEditorProps) {
               }
             });
           }}
-          disabled={isStreaming}
+          disabled={isStreaming || isCompacting}
         />
       </div>
 

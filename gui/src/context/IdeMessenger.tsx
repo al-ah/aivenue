@@ -40,6 +40,7 @@ export interface IIdeMessenger {
   request<T extends keyof FromWebviewProtocol>(
     messageType: T,
     data: FromWebviewProtocol[T][0],
+    cancelToken?: AbortSignal,
   ): Promise<WebviewSingleProtocolMessage<T>>;
 
   streamRequest<T extends keyof FromWebviewProtocol>(
@@ -146,17 +147,45 @@ export class IdeMessenger implements IIdeMessenger {
   request<T extends keyof FromWebviewProtocol>(
     messageType: T,
     data: FromWebviewProtocol[T][0],
+    cancelToken?: AbortSignal,
   ): Promise<WebviewSingleMessage<T>> {
     const messageId = uuidv4();
 
+    const cancelledResponse = {
+      status: "error" as const,
+      error: "Request was cancelled",
+      done: true as const,
+    };
+
+    if (cancelToken?.aborted) {
+      return Promise.resolve(cancelledResponse);
+    }
+
     return new Promise((resolve) => {
+      let settled = false;
+      const cleanup = () => {
+        window.removeEventListener("message", handler);
+        cancelToken?.removeEventListener("abort", onAbort);
+      };
+      const finish = (response: WebviewSingleMessage<T>) => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        cleanup();
+        resolve(response);
+      };
       const handler = (event: any) => {
         if (event.data.messageId === messageId) {
-          window.removeEventListener("message", handler);
-          resolve(event.data.data as WebviewSingleMessage<T>);
+          finish(event.data.data as WebviewSingleMessage<T>);
         }
       };
+      const onAbort = () => {
+        this.post("abort", undefined, messageId);
+        finish(cancelledResponse);
+      };
       window.addEventListener("message", handler);
+      cancelToken?.addEventListener("abort", onAbort, { once: true });
 
       this.post(messageType, data, messageId);
     });

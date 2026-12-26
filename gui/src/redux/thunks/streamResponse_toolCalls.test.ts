@@ -443,6 +443,7 @@ describe("streamResponseThunk - tool calls", () => {
       ...initialState,
       session: {
         ...initialState.session,
+        lastActivityAt: expect.any(Number),
         history: [
           {
             contextItems: [],
@@ -984,6 +985,7 @@ describe("streamResponseThunk - tool calls", () => {
       ...initialState,
       session: {
         ...initialState.session,
+        lastActivityAt: expect.any(Number),
         history: [
           {
             contextItems: [],
@@ -1779,6 +1781,7 @@ describe("streamResponseThunk - tool calls", () => {
       ...initialState,
       session: {
         ...initialState.session,
+        lastActivityAt: expect.any(Number),
         title: "Session summary",
         history: [
           {

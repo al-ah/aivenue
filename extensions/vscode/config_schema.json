@@ -3320,6 +3320,142 @@
               "maximum": 32768,
               "type": "number"
             },
+            "defaultMaxTokensPercent": {
+              "title": "Default Max Tokens (% of Context)",
+              "markdownDescription": "Share of the context window used for `maxTokens` when the model config does not set `maxTokens`. Default: 25, which is context length / 4. The value is limited by the model output limit and, when that limit is unknown, by 32768. To set `maxTokens` yourself, add it to the model config.",
+              "x-intellij-html-description": "Share of the context window used for <code>maxTokens</code> when the model config does not set <code>maxTokens</code>. Default: 25, which is context length / 4.",
+              "default": 25,
+              "minimum": 5,
+              "maximum": 50,
+              "type": "number"
+            },
+            "compactionTimeoutSeconds": {
+              "title": "Compaction Timeout (Seconds)",
+              "markdownDescription": "Maximum number of seconds to wait for a model summary before falling back to the mechanical summary in hybrid mode. Default: 600.",
+              "x-intellij-html-description": "Maximum number of seconds to wait for a model summary before falling back to the mechanical summary in hybrid mode. Default: 600.",
+              "default": 600,
+              "minimum": 5,
+              "maximum": 600,
+              "type": "number"
+            },
+            "compactionMode": {
+              "title": "Compaction Mode",
+              "markdownDescription": "How conversations are compacted. `hybrid` uses a model summary and falls back to a mechanical summary on failure or prune; `model` uses only the model summary; `mechanical` builds the summary without calling a model. Default: hybrid.",
+              "x-intellij-html-description": "How conversations are compacted. <code>hybrid</code> uses a model summary and falls back to a mechanical summary; <code>model</code> uses only the model; <code>mechanical</code> does not call a model. Default: hybrid.",
+              "default": "hybrid",
+              "enum": ["hybrid", "model", "mechanical"],
+              "type": "string"
+            },
+            "autoCompactFallbackMechanical": {
+              "title": "Fallback to Mechanical Summary",
+              "markdownDescription": "If set to `true`, uses the mechanical summary in hybrid mode when the model summary fails or old messages are pruned.",
+              "x-intellij-html-description": "If set to <code>true</code>, uses the mechanical summary in hybrid mode when the model summary fails or old messages are pruned.",
+              "default": true,
+              "type": "boolean"
+            },
+            "mechanicalUserBudgetPercent": {
+              "title": "Mechanical User Message Budget (%)",
+              "markdownDescription": "Share of the model context window kept for user messages in a mechanical summary. Default: 10.",
+              "x-intellij-html-description": "Share of the model context window kept for user messages in a mechanical summary. Default: 10.",
+              "default": 10,
+              "minimum": 1,
+              "maximum": 50,
+              "type": "number"
+            },
+            "mechanicalSummaryBudgetPercent": {
+              "title": "Mechanical Summary Budget (%)",
+              "markdownDescription": "Share of the model context window used for tool activity and assistant progress in a mechanical summary. Default: 6.",
+              "x-intellij-html-description": "Share of the model context window used for tool activity and assistant progress in a mechanical summary. Default: 6.",
+              "default": 6,
+              "minimum": 1,
+              "maximum": 50,
+              "type": "number"
+            },
+            "mechanicalWorkingSetPercent": {
+              "title": "Recent Files Budget (%)",
+              "markdownDescription": "Share of the model context window used for recently read file contents in a mechanical summary. Default: 8.",
+              "x-intellij-html-description": "Share of the model context window used for recently read file contents in a mechanical summary. Default: 8.",
+              "default": 8,
+              "minimum": 0,
+              "maximum": 60,
+              "type": "number"
+            },
+            "mechanicalKeepRecentFiles": {
+              "title": "Keep Recent Files in Summary",
+              "markdownDescription": "If set to `true`, includes recently read file contents in a mechanical summary when the files were not edited after the read.",
+              "x-intellij-html-description": "If set to <code>true</code>, includes recently read file contents in a mechanical summary.",
+              "default": true,
+              "type": "boolean"
+            },
+            "autoCompactOnIdle": {
+              "title": "Compact After Idle",
+              "markdownDescription": "If set to `true`, compacts the conversation automatically after the idle time, starting with your next message.",
+              "x-intellij-html-description": "If set to <code>true</code>, compacts the conversation automatically after the idle time, starting with your next message.",
+              "default": true,
+              "type": "boolean"
+            },
+            "autoCompactIdleMinutes": {
+              "title": "Idle Minutes Before Compaction",
+              "markdownDescription": "Minutes of inactivity before automatic compaction starts. Default: 5.",
+              "x-intellij-html-description": "Minutes of inactivity before automatic compaction starts. Default: 5.",
+              "default": 5,
+              "minimum": 1,
+              "maximum": 240,
+              "type": "number"
+            },
+            "autoCompactBackgroundSummary": {
+              "title": "Background Compaction Summary",
+              "markdownDescription": "If set to `true`, prepares the conversation summary in the background before the context is full, so compaction is faster when needed.",
+              "x-intellij-html-description": "If set to <code>true</code>, prepares the conversation summary in the background before the context is full, so compaction is faster when needed.",
+              "default": true,
+              "type": "boolean"
+            },
+            "autoCompactOnContext": {
+              "title": "Compact When Context Reaches Threshold",
+              "markdownDescription": "If set to `true`, compacts the conversation automatically when context use reaches the threshold.",
+              "x-intellij-html-description": "If set to <code>true</code>, compacts the conversation automatically when context use reaches the threshold.",
+              "default": true,
+              "type": "boolean"
+            },
+            "autoCompactThresholdPercent": {
+              "title": "Compaction Context Threshold (%)",
+              "markdownDescription": "Context-use percentage that starts automatic compaction. Default: 80.",
+              "x-intellij-html-description": "Context-use percentage that starts automatic compaction. Default: 80.",
+              "default": 80,
+              "minimum": 10,
+              "maximum": 95,
+              "type": "number"
+            },
+            "autoCompactOnPrune": {
+              "title": "Compact When Old Messages Are Pruned",
+              "markdownDescription": "If set to `true`, compacts the conversation automatically when the core has to prune old messages to fit the context.",
+              "x-intellij-html-description": "If set to <code>true</code>, compacts the conversation automatically when the core has to prune old messages to fit the context.",
+              "default": true,
+              "type": "boolean"
+            },
+            "readFileContextLimit": {
+              "title": "Limit Read File to Half Context",
+              "markdownDescription": "If set to `true`, limits `read_file` and `read_file_range` to half of the model's context window, showing only the lines that fit.",
+              "x-intellij-html-description": "If set to <code>true</code>, limits read_file and read_file_range to half of the model's context window, showing only the lines that fit.",
+              "default": true,
+              "type": "boolean"
+            },
+            "readFileChunked": {
+              "title": "Read File in Chunks",
+              "markdownDescription": "If set to `true`, returns large files in line chunks and tells the model the next offset to continue.",
+              "x-intellij-html-description": "If set to <code>true</code>, returns large files in line chunks and tells the model the next offset to continue.",
+              "default": true,
+              "type": "boolean"
+            },
+            "readFileChunkLines": {
+              "title": "Read File Chunk Lines",
+              "markdownDescription": "Maximum lines returned per read_file call when chunked reading is on. Default: 200.",
+              "x-intellij-html-description": "Maximum lines returned per read_file call when chunked reading is on. Default: 200.",
+              "default": 200,
+              "minimum": 1,
+              "maximum": 10000,
+              "type": "number"
+            },
             "loopGuardGeneration": {
               "title": "Loop Guard: Repeated Output",
               "markdownDescription": "If set to `true`, stops generation when the model's streamed output starts repeating itself.",

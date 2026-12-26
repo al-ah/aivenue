@@ -307,10 +307,10 @@ export function findRepeatedToolCall(
         continue;
       }
       const toolName = toolCall.function?.name ?? "";
+      // Compare the arguments the model sent, not preprocessed args that may
+      // drop parameters such as the read_file chunk offset.
       const args =
-        state?.processedArgs ??
-        state?.parsedArgs ??
-        parseArguments(toolCall.function?.arguments);
+        state?.parsedArgs ?? parseArguments(toolCall.function?.arguments);
       entries.push({
         toolCallId: toolCall.id,
         toolName,

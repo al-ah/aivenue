@@ -13,6 +13,7 @@ import { setShowDialog } from "../redux/slices/uiSlice";
 import { enterEdit, exitEdit } from "../redux/thunks/edit";
 import { saveCurrentSession } from "../redux/thunks/session";
 import { fontSize, isMetaEquivalentKeyPressed } from "../util";
+import { forceRepaint } from "../util/forceRepaint";
 import { ROUTES } from "../util/navigation";
 import { FatalErrorIndicator } from "./config/FatalErrorNotice";
 import TextDialog from "./dialogs";
@@ -193,6 +194,26 @@ const Layout = () => {
       onboardingCard.open();
     }
   }, [isHome]);
+
+  // Clear ghost frames when the webview becomes visible again
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        forceRepaint();
+      }
+    };
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type === "aivForceRepaint") {
+        forceRepaint();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("message", onMessage);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("message", onMessage);
+    };
+  }, []);
 
   return (
     <LocalStorageProvider>

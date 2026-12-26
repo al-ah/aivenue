@@ -502,7 +502,7 @@ export type MessageModes = "chat" | "agent" | "plan" | "background";
 
 export type ChatPermissionMode = "default" | "allowAll" | "auto";
 
-export type ReasoningEffort = "off" | "low" | "medium" | "high";
+export type ReasoningEffort = "off" | "low" | "medium" | "high" | "xhigh";
 
 export type ToolStatus =
   | "generating" // Tool call arguments are being streamed from the LLM
@@ -556,6 +556,8 @@ export interface ChatHistoryItem {
   conversationSummary?: string;
   /** True on the last history item covered by the latest conversation summary */
   conversationSummaryCutoff?: boolean;
+  /** Active conversation characters kept after the latest summary was applied */
+  conversationSummaryTailChars?: number;
   /** Timing of the model call that produced this item */
   responseStats?: ResponseStats;
 }
@@ -708,6 +710,10 @@ export interface LLMOptions {
 
   useLegacyCompletionsEndpoint?: boolean;
   useResponsesApi?: boolean;
+
+  // Share of the context length used for maxTokens when the model config
+  // does not set maxTokens
+  defaultMaxTokensPercent?: number;
 
   // Embedding options
   embeddingId?: string;
@@ -1506,6 +1512,23 @@ export interface AivenueUIConfig {
   showSessionTabs?: boolean;
   continueAfterToolRejection?: boolean;
   compactionMaxTokens?: number;
+  defaultMaxTokensPercent?: number;
+  compactionTimeoutSeconds?: number;
+  compactionMode?: "hybrid" | "model" | "mechanical";
+  autoCompactFallbackMechanical?: boolean;
+  mechanicalUserBudgetPercent?: number;
+  mechanicalSummaryBudgetPercent?: number;
+  mechanicalWorkingSetPercent?: number;
+  mechanicalKeepRecentFiles?: boolean;
+  autoCompactOnIdle?: boolean;
+  autoCompactIdleMinutes?: number;
+  autoCompactOnContext?: boolean;
+  autoCompactThresholdPercent?: number;
+  autoCompactOnPrune?: boolean;
+  autoCompactBackgroundSummary?: boolean;
+  readFileContextLimit?: boolean;
+  readFileChunked?: boolean;
+  readFileChunkLines?: number;
   loopGuardGeneration?: boolean;
   loopGuardToolArgs?: boolean;
   loopGuardToolCalls?: boolean;
@@ -1583,6 +1606,7 @@ export interface HighlightedCodePayload {
 export interface AcceptOrRejectDiffPayload {
   filepath?: string;
   streamId?: string;
+  toolCallId?: string;
 }
 
 export interface ShowFilePayload {

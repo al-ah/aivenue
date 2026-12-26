@@ -11,6 +11,14 @@ const locale = (value: string | null): Language => {
 const messages = {
   "User Settings": ["Paramètres utilisateur", "Configuración de usuario"],
   Chat: ["Chat", "Chat"],
+  "Chat Interface": ["Interface de chat", "Interfaz de chat"],
+  "Sound & Speech": ["Son et parole", "Sonido y voz"],
+  "Conversation Compaction": [
+    "Compactage de la conversation",
+    "Compactación de la conversación",
+  ],
+  "Mechanical Summary": ["Résumé mécanique", "Resumen mecánico"],
+  "Loop Guard": ["Garde anti-boucle", "Protección de bucles"],
   "Show Session Tabs": [
     "Afficher les onglets de session",
     "Mostrar pestañas de sesión",
@@ -45,6 +53,162 @@ const messages = {
     "Tokens max pour la compaction",
     "Tokens máximos de compactación",
   ],
+  "Model Output": ["Sortie du modèle", "Salida del modelo"],
+  "Default Max Tokens (% of Context)": [
+    "Tokens max par défaut (% du contexte)",
+    "Tokens máximos por defecto (% del contexto)",
+  ],
+  "Share of the context window used for maxTokens when the model config does not set maxTokens. Default: 25, which is context length / 4. The value is limited by the model output limit and, when that limit is unknown, by 32768. To set maxTokens yourself, add it to the model config.":
+    [
+      "Part de la fenêtre de contexte utilisée pour maxTokens quand la config du modèle ne définit pas maxTokens. Par défaut : 25, soit la longueur du contexte / 4. La valeur est limitée par la limite de sortie du modèle et, si cette limite est inconnue, par 32768. Pour définir maxTokens vous-même, ajoutez-le à la config du modèle.",
+      "Parte de la ventana de contexto usada para maxTokens cuando la configuración del modelo no define maxTokens. Por defecto: 25, que es la longitud del contexto / 4. El valor se limita por el límite de salida del modelo y, si ese límite es desconocido, por 32768. Para definir maxTokens tú mismo, añádelo a la configuración del modelo.",
+    ],
+  "Compaction Timeout (Seconds)": [
+    "Délai de compaction (secondes)",
+    "Tiempo de espera de compactación (segundos)",
+  ],
+  "Maximum seconds to wait for a model summary before falling back to the mechanical summary in hybrid mode. Default: 600.":
+    [
+      "Nombre maximal de secondes d’attente pour un résumé du modèle avant de revenir au résumé mécanique en mode hybride. Par défaut : 600.",
+      "Segundos máximos de espera para un resumen del modelo antes de usar el resumen mecánico en modo híbrido. Por defecto: 600.",
+    ],
+  "Compaction Mode": ["Mode de compaction", "Modo de compactación"],
+  "Hybrid uses a model summary and falls back to a mechanical summary on failure or prune. Model uses only the model. Mechanical builds the summary without calling a model.":
+    [
+      "Hybride utilise un résumé du modèle et se rabat sur un résumé mécanique en cas d’échec ou d’élagage. Modèle utilise uniquement le modèle. Mécanique construit le résumé sans appeler de modèle.",
+      "Híbrido usa un resumen del modelo y recurre a un resumen mecánico si falla o se podan mensajes. Modelo usa solo el modelo. Mecánico crea el resumen sin llamar a un modelo.",
+    ],
+  "Hybrid (Recommended)": ["Hybride (recommandé)", "Híbrido (recomendado)"],
+  "Model Summary Only": [
+    "Résumé du modèle uniquement",
+    "Solo resumen del modelo",
+  ],
+  "Mechanical Only": ["Mécanique uniquement", "Solo mecánico"],
+  "Fallback to Mechanical Summary": [
+    "Repli vers le résumé mécanique",
+    "Usar resumen mecánico como respaldo",
+  ],
+  "In hybrid mode, uses the mechanical summary when the model summary fails or old messages are pruned.":
+    [
+      "En mode hybride, utilise le résumé mécanique si le résumé du modèle échoue ou si les anciens messages sont élagués.",
+      "En modo híbrido, usa el resumen mecánico si falla el resumen del modelo o se podan mensajes antiguos.",
+    ],
+  "Mechanical User Message Budget (%)": [
+    "Budget des messages utilisateur mécaniques (%)",
+    "Presupuesto de mensajes de usuario mecánicos (%)",
+  ],
+  "Share of the model context window kept for user messages in a mechanical summary. Default: 10.":
+    [
+      "Part de la fenêtre de contexte du modèle réservée aux messages utilisateur dans un résumé mécanique. Par défaut : 10.",
+      "Parte de la ventana de contexto del modelo reservada para mensajes de usuario en un resumen mecánico. Por defecto: 10.",
+    ],
+  "Mechanical Summary Budget (%)": [
+    "Budget du résumé mécanique (%)",
+    "Presupuesto del resumen mecánico (%)",
+  ],
+  "Share of the model context window used for tool activity and assistant progress in a mechanical summary. Default: 6.":
+    [
+      "Part de la fenêtre de contexte du modèle utilisée pour l’activité des outils et la progression de l’assistant dans un résumé mécanique. Par défaut : 6.",
+      "Parte de la ventana de contexto del modelo usada para la actividad de herramientas y el progreso del asistente en un resumen mecánico. Por defecto: 6.",
+    ],
+  "Keep Recent Files in Summary": [
+    "Conserver les fichiers récents dans le résumé",
+    "Mantener archivos recientes en el resumen",
+  ],
+  "Includes recently read file contents in a mechanical summary when the files were not edited after the read.":
+    [
+      "Inclut le contenu des fichiers lus récemment dans un résumé mécanique s’ils n’ont pas été modifiés après la lecture.",
+      "Incluye el contenido de archivos leídos recientemente en un resumen mecánico si no se editaron después de leerlos.",
+    ],
+  "Recent Files Budget (%)": [
+    "Budget des fichiers récents (%)",
+    "Presupuesto de archivos recientes (%)",
+  ],
+  "Share of the model context window used for recently read file contents in a mechanical summary. Default: 8.":
+    [
+      "Part de la fenêtre de contexte du modèle utilisée pour le contenu des fichiers lus récemment dans un résumé mécanique. Par défaut : 8.",
+      "Parte de la ventana de contexto del modelo usada para el contenido de archivos leídos recientemente en un resumen mecánico. Por defecto: 8.",
+    ],
+  "Compact After Idle": [
+    "Compacter après inactivité",
+    "Compactar tras inactividad",
+  ],
+  "Auto-compact the conversation after a period of inactivity, starting with your next message.":
+    [
+      "Compacte automatiquement la conversation après une période d’inactivité, au moment de votre prochain message.",
+      "Compacta automáticamente la conversación después de un periodo de inactividad, al enviar tu próximo mensaje.",
+    ],
+  "Idle Minutes Before Compaction": [
+    "Minutes d’inactivité avant compaction",
+    "Minutos de inactividad antes de compactar",
+  ],
+  "Minutes of inactivity before automatic compaction starts. Default: 5.": [
+    "Nombre de minutes d’inactivité avant le début de la compaction automatique. Par défaut : 5.",
+    "Minutos de inactividad antes de que empiece la compactación automática. Por defecto: 5.",
+  ],
+  "Background Compaction Summary": [
+    "Résumé de compaction en arrière-plan",
+    "Resumen de compactación en segundo plano",
+  ],
+  "Compact When Context Reaches Threshold": [
+    "Compacter au seuil de contexte",
+    "Compactar al alcanzar el umbral de contexto",
+  ],
+  "Compacts the conversation automatically when context use reaches the threshold below.":
+    [
+      "Compacte automatiquement la conversation lorsque l’utilisation du contexte atteint le seuil ci-dessous.",
+      "Compacta automáticamente la conversación cuando el uso del contexto alcanza el umbral siguiente.",
+    ],
+  "Compaction Context Threshold (%)": [
+    "Seuil de contexte pour la compaction (%)",
+    "Umbral de contexto para compactar (%)",
+  ],
+  "Context-use percentage that starts automatic compaction. Default: 80.": [
+    "Pourcentage d’utilisation du contexte qui déclenche la compaction automatique. Par défaut : 80.",
+    "Porcentaje de uso del contexto que inicia la compactación automática. Por defecto: 80.",
+  ],
+  "Compact When Old Messages Are Pruned": [
+    "Compacter quand les anciens messages sont élagués",
+    "Compactar cuando se podan mensajes antiguos",
+  ],
+  "Compacts the conversation automatically when the core has to prune old messages to fit the context.":
+    [
+      "Compacte automatiquement la conversation lorsque le cœur doit élaguer les anciens messages pour tenir dans le contexte.",
+      "Compacta automáticamente la conversación cuando el núcleo debe podar mensajes antiguos para caber en el contexto.",
+    ],
+  "File Reading": ["Lecture de fichiers", "Lectura de archivos"],
+  "Limit Read File to Half Context": [
+    "Limiter la lecture au demi-contexte",
+    "Limitar la lectura a medio contexto",
+  ],
+  "Limits read_file and read_file_range to half of the model's context window, showing only the lines that fit.":
+    [
+      "Limite read_file et read_file_range à la moitié de la fenêtre de contexte du modèle et n’affiche que les lignes qui tiennent.",
+      "Limita read_file y read_file_range a la mitad de la ventana de contexto del modelo y muestra solo las líneas que caben.",
+    ],
+  "Read File in Chunks": [
+    "Lire les fichiers par blocs",
+    "Leer archivos por bloques",
+  ],
+  "Returns large files in line chunks instead of all at once, and tells the model the next offset to continue.":
+    [
+      "Renvoie les grands fichiers par blocs de lignes au lieu de tout à la fois, et indique au modèle le prochain décalage pour continuer.",
+      "Devuelve los archivos grandes por bloques de líneas en lugar de todo a la vez, e indica al modelo el siguiente desplazamiento para continuar.",
+    ],
+  "Read File Chunk Lines": [
+    "Lignes par bloc de lecture",
+    "Líneas por bloque de lectura",
+  ],
+  "Maximum lines returned per read_file call when chunked reading is on. Default: 200.":
+    [
+      "Nombre maximal de lignes renvoyées par appel read_file lorsque la lecture par blocs est activée. Par défaut : 200.",
+      "Número máximo de líneas devueltas por llamada a read_file cuando la lectura por bloques está activada. Por defecto: 200.",
+    ],
+  "Prepares the conversation summary in the background before the context is full, so compaction is faster when needed.":
+    [
+      "Prépare le résumé de la conversation en arrière-plan avant que le contexte soit plein, pour une compaction plus rapide.",
+      "Prepara el resumen de la conversación en segundo plano antes de que el contexto se llene, para compactar más rápido.",
+    ],
   "Maximum tokens the model can use for the conversation summary when compacting. Default: 4096.":
     [
       "Nombre maximal de tokens que le modèle peut utiliser pour le résumé de la conversation lors de la compaction. Par défaut : 4096.",

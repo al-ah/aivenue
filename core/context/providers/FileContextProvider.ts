@@ -16,6 +16,10 @@ import {
   getUriDescription,
   getUriPathBasename,
 } from "../../util/uri";
+import {
+  DEFAULT_READ_FILE_CHUNK_LINES,
+  limitContextFileContent,
+} from "../../tools/implementations/readFileLimit";
 
 const MAX_SUBMENU_ITEMS = 10_000;
 
@@ -33,18 +37,30 @@ class FileContextProvider extends BaseContextProvider {
   ): Promise<ContextItem[]> {
     // Assume the query is a filepath
     const fileUri = query.trim();
-    const content = await extras.ide.readFile(fileUri);
+    const rawContent = await extras.ide.readFile(fileUri);
 
     const { relativePathOrBasename, last2Parts, baseName } = getUriDescription(
       fileUri,
       await extras.ide.getWorkspaceDirs(),
     );
 
+    const ui = extras.config.ui;
+    const { content, note } = await limitContextFileContent(
+      relativePathOrBasename,
+      rawContent,
+      extras.config.selectedModelByRole.chat ?? extras.llm,
+      {
+        chunked: ui?.readFileChunked !== false,
+        chunkLines: ui?.readFileChunkLines ?? DEFAULT_READ_FILE_CHUNK_LINES,
+        contextLimit: ui?.readFileContextLimit !== false,
+      },
+    );
+
     return [
       {
         name: baseName,
         description: last2Parts,
-        content: `\`\`\`${relativePathOrBasename}\n${content}\n\`\`\``,
+        content: `\`\`\`${relativePathOrBasename}\n${content}\n\`\`\`${note ? `\n\n${note}` : ""}`,
         uri: {
           type: "file",
           value: fileUri,

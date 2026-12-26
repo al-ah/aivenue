@@ -19,16 +19,18 @@ import {
   errorToolCall,
   setActive,
   setAppliedRulesAtIndex,
-  setAutoCompactionNotice,
+  setBackgroundSummaryPending,
   setCompactionLoading,
   setContextPercentage,
   setConversationSummary,
   setInactive,
   setInlineErrorMessage,
   setIsPruned,
+  setPreparedSummary,
   setResponseStats,
   setToolGenerated,
   streamUpdate,
+  updateToolCallOutput,
 } from "../slices/sessionSlice";
 import { ThunkApiType } from "../store";
 import { constructMessages } from "../util/constructMessages";
@@ -44,9 +46,22 @@ import {
   playCompletionSound,
 } from "../../util/notificationSound";
 import { selectWebSearchSettings } from "../../util/webSearch";
-import { getAutoCompactionRange } from "../util/autoCompact";
+import {
+  AUTO_COMPACT_GROWTH_CHARS,
+  AUTO_COMPACT_PREPARE_THRESHOLD,
+  getActiveCharsAfterCutoff,
+  getAutoCompactionRange,
+} from "../util/autoCompact";
+import {
+  beginBackgroundSummaryRequest,
+  finishBackgroundSummaryRequest,
+  isCurrentBackgroundSummaryRequest,
+} from "../util/backgroundSummaryControl";
 import { getBaseSystemMessage } from "../util/getBaseSystemMessage";
 import { findRepeatedToolCall, StreamLoopGuard } from "../util/loopGuard";
+import { resolveRelativePathInDir } from "core/util/ideUtils";
+import { buildMechanicalSummary } from "core/util/mechanicalCompaction";
+import { isEditTool } from "../../util/toolCallState";
 import { callToolById } from "./callToolById";
 import { cancelStream } from "./cancelStream";
 import { evaluateToolPolicies } from "./evaluateToolPolicies";
@@ -55,6 +70,32 @@ import { streamResponseAfterToolCall } from "./streamResponseAfterToolCall";
 
 // For models that don't report usage
 const CHARS_PER_TOKEN = 4;
+
+// Match only a top-level "filepath" that is the first JSON key. A file body
+// can also contain the text "filepath", and matching that would stop a valid
+// tool call. When the key is not first, the normal validation checks the file.
+const COMPLETE_FILEPATH_RE = /^\s*\{\s*"filepath"\s*:\s*"((?:[^"\\]|\\.)*)"/;
+
+/** Returns the filepath only after its JSON string value is fully streamed. */
+function extractCompleteFilepath(args: string | undefined): string | undefined {
+  if (!args) {
+    return undefined;
+  }
+  const match = COMPLETE_FILEPATH_RE.exec(args);
+  if (!match) {
+    return undefined;
+  }
+  try {
+    const value = JSON.parse(`"${match[1]}"`);
+    return typeof value === "string" && value.trim() ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// Safety timeout for the GUI request. The core falls back at the configured
+// timeout, so this buffer usually catches a stuck IPC or core request.
+const COMPACTION_REQUEST_TIMEOUT_BUFFER_MS = 5_000;
 
 /** The length of what the model wrote in a streamed message */
 function countOutputChars(message: ChatMessage): number {
@@ -77,6 +118,7 @@ const REASONING_EFFORT_BUDGETS: Record<
   low: 1024,
   medium: 2048,
   high: 4096,
+  xhigh: 8192,
 };
 
 /**
@@ -141,12 +183,14 @@ export const streamNormalInput = createAsyncThunk<
   {
     legacySlashCommandData?: ToCoreProtocol["llm/streamChat"][0]["legacySlashCommandData"];
     depth?: number;
+    /** Skip the repeated tool call guard for this step only. */
+    skipToolLoopGuardOnce?: boolean;
   },
   ThunkApiType
 >(
   "chat/streamNormalInput",
   async (
-    { legacySlashCommandData, depth = 0 },
+    { legacySlashCommandData, depth = 0, skipToolLoopGuardOnce = false },
     { dispatch, extra, getState },
   ) => {
     if (process.env.NODE_ENV === "test" && depth > 50) {
@@ -251,6 +295,33 @@ export const streamNormalInput = createAsyncThunk<
     dispatch(setActive());
     dispatch(setInlineErrorMessage(undefined));
 
+    const fullSystemMessage = messages.find((m) => m.role === "system");
+    const buildSummaryInput = (
+      history: typeof state.session.history,
+      cutoffIndex: number,
+    ) => {
+      const liveState = getState();
+      const prefixWithoutMessageIds = history
+        .slice(0, cutoffIndex + 1)
+        .map((item) => {
+          const { id, ...messageWithoutId } = item.message;
+          return { ...item, message: messageWithoutId };
+        });
+      const prefixConstructed = constructMessages(
+        prefixWithoutMessageIds,
+        systemMessage,
+        liveState.config.config.rules,
+        liveState.ui.ruleSettings,
+        systemToolsFramework,
+      );
+      return fullSystemMessage
+        ? [
+            fullSystemMessage,
+            ...prefixConstructed.messages.filter((m) => m.role !== "system"),
+          ]
+        : prefixConstructed.messages;
+    };
+
     const precompiledRes = await extra.ideMessenger.request("llm/compileChat", {
       messages,
       options: completionOptions,
@@ -290,106 +361,379 @@ export const streamNormalInput = createAsyncThunk<
     // stays the same. Pruning old messages changes that prefix and makes the
     // server read the whole conversation again on every call. Summarize the
     // old part first, then continue with a small and stable prefix.
+    const autoCompactUi = state.config.config.ui;
+    const autoCompactThreshold = Math.min(
+      0.95,
+      Math.max(10, autoCompactUi?.autoCompactThresholdPercent ?? 80) / 100,
+    );
+    const autoCompactSizeTrigger =
+      autoCompactUi?.autoCompactOnContext !== false;
+    const autoCompactPruneTrigger = autoCompactUi?.autoCompactOnPrune !== false;
+    const compactionMode = autoCompactUi?.compactionMode ?? "hybrid";
+    const fallbackToMechanical =
+      autoCompactUi?.autoCompactFallbackMechanical !== false;
+    const compactionTimeoutSeconds = Math.min(
+      600,
+      Math.max(5, autoCompactUi?.compactionTimeoutSeconds ?? 600),
+    );
+    const compactionRequestTimeoutMs =
+      compactionTimeoutSeconds * 1000 + COMPACTION_REQUEST_TIMEOUT_BUFFER_MS;
+    const mechanicalOptions = {
+      contextLength: selectedChatModel.contextLength,
+      userBudgetPercent: autoCompactUi?.mechanicalUserBudgetPercent,
+      summaryBudgetPercent: autoCompactUi?.mechanicalSummaryBudgetPercent,
+      workingSetBudgetPercent: autoCompactUi?.mechanicalWorkingSetPercent,
+      keepRecentFiles: autoCompactUi?.mechanicalKeepRecentFiles,
+    };
+
+    const matchesPreparedSummary = (
+      history: { message: { id?: string } }[],
+      prepared: {
+        summaryIndex: number;
+        summaryMessageId: string;
+        cutoffIndex: number;
+        cutoffMessageId: string;
+      },
+    ) =>
+      history[prepared.summaryIndex]?.message.id ===
+        prepared.summaryMessageId &&
+      history[prepared.cutoffIndex]?.message.id === prepared.cutoffMessageId;
+
+    const requestCompactionSummary = async (
+      sessionId: string,
+      index: number,
+      messages: ChatMessage[],
+      options?: { externalSignal?: AbortSignal },
+    ) => {
+      const controller = new AbortController();
+      const timeout = setTimeout(
+        () => controller.abort(),
+        compactionRequestTimeoutMs,
+      );
+      const onExternalAbort = () => controller.abort();
+      if (options?.externalSignal?.aborted) {
+        controller.abort();
+      } else {
+        options?.externalSignal?.addEventListener("abort", onExternalAbort, {
+          once: true,
+        });
+      }
+      try {
+        return await extra.ideMessenger.request(
+          "conversation/compact",
+          { sessionId, index, messages },
+          controller.signal,
+        );
+      } finally {
+        clearTimeout(timeout);
+        options?.externalSignal?.removeEventListener("abort", onExternalAbort);
+      }
+    };
+    const idleThresholdMs =
+      autoCompactUi?.autoCompactOnIdle !== false
+        ? Math.max(1, autoCompactUi?.autoCompactIdleMinutes ?? 5) * 60_000
+        : undefined;
+    const idleMs = state.session.lastActivityAt
+      ? Date.now() - state.session.lastActivityAt
+      : undefined;
     const compactionRange = getAutoCompactionRange({
       history: state.session.history,
       didPrune,
       contextPercentage,
+      threshold: autoCompactThreshold,
+      sizeTrigger: autoCompactSizeTrigger,
+      pruneTrigger: autoCompactPruneTrigger,
+      idleMs,
+      idleThresholdMs,
     });
     if (compactionRange !== null) {
       const { summaryIndex, cutoffIndex } = compactionRange;
       const currentState = getState();
-      const fullSystemMessage = messages.find((m) => m.role === "system");
-      const prefixWithoutMessageIds = currentState.session.history
-        .slice(0, cutoffIndex + 1)
-        .map((item) => {
-          const { id, ...messageWithoutId } = item.message;
-          return { ...item, message: messageWithoutId };
-        });
-      const prefixConstructed = constructMessages(
-        prefixWithoutMessageIds,
-        systemMessage,
-        currentState.config.config.rules,
-        currentState.ui.ruleSettings,
-        systemToolsFramework,
-      );
-      const summaryInput = fullSystemMessage
-        ? [
-            fullSystemMessage,
-            ...prefixConstructed.messages.filter((m) => m.role !== "system"),
-          ]
-        : prefixConstructed.messages;
 
-      dispatch(setCompactionLoading({ index: summaryIndex, loading: true }));
-      try {
-        const summaryRes = await extra.ideMessenger.request(
-          "conversation/compact",
+      const applySummary = async (
+        summary: string,
+        targetSummaryIndex: number,
+        targetCutoffIndex: number,
+        tailChars: number,
+      ) => {
+        // Show the summary on the newest visible message so the user sees
+        // that automatic compaction happened, like manual compaction.
+        const latestHistory = getState().session.history;
+        let carrierIndex = targetSummaryIndex;
+        for (let i = latestHistory.length - 1; i >= 0; i--) {
+          const role = latestHistory[i]?.message.role;
+          if (role === "user" || role === "assistant") {
+            carrierIndex = i;
+            break;
+          }
+        }
+        dispatch(
+          setConversationSummary({
+            index: carrierIndex,
+            cutoffIndex: targetCutoffIndex,
+            summary,
+            tailChars,
+          }),
+        );
+
+        const updatedState = getState();
+        const updatedWithoutMessageIds = updatedState.session.history.map(
+          (item) => {
+            const { id, ...messageWithoutId } = item.message;
+            return { ...item, message: messageWithoutId };
+          },
+        );
+        const rebuilt = constructMessages(
+          updatedWithoutMessageIds,
+          systemMessage,
+          updatedState.config.config.rules,
+          updatedState.ui.ruleSettings,
+          systemToolsFramework,
+        );
+        dispatch(
+          setAppliedRulesAtIndex({
+            index: rebuilt.appliedRuleIndex,
+            appliedRules: rebuilt.appliedRules,
+          }),
+        );
+        const recompiledRes = await extra.ideMessenger.request(
+          "llm/compileChat",
           {
-            sessionId: currentState.session.id,
-            index: summaryIndex,
-            messages: summaryInput,
+            messages: rebuilt.messages,
+            options: completionOptions,
           },
         );
         if (!isStreamActive()) {
           return;
         }
-        const summary =
-          summaryRes.status === "success"
-            ? summaryRes.content?.trim()
-            : undefined;
-        if (summary) {
-          dispatch(
-            setConversationSummary({
-              index: summaryIndex,
-              cutoffIndex,
-              summary,
-            }),
-          );
-          dispatch(setAutoCompactionNotice(true));
+        if (recompiledRes.status === "success") {
+          compiledChatMessages = recompiledRes.content.compiledChatMessages;
+          didPrune = recompiledRes.content.didPrune;
+          contextPercentage = recompiledRes.content.contextPercentage;
+          dispatch(setIsPruned(didPrune));
+          dispatch(setContextPercentage(contextPercentage));
+        }
+      };
 
-          const updatedState = getState();
-          const updatedWithoutMessageIds = updatedState.session.history.map(
-            (item) => {
-              const { id, ...messageWithoutId } = item.message;
-              return { ...item, message: messageWithoutId };
-            },
+      const applyMechanicalSummary = async (
+        targetSummaryIndex: number,
+        targetCutoffIndex: number,
+        tailChars: number,
+      ) => {
+        const history = getState().session.history;
+        const summary = buildMechanicalSummary(
+          history.slice(0, targetCutoffIndex + 1),
+          mechanicalOptions,
+        );
+        await applySummary(
+          summary,
+          targetSummaryIndex,
+          targetCutoffIndex,
+          tailChars,
+        );
+      };
+      const canFallbackToMechanical =
+        compactionMode === "mechanical" ||
+        (compactionMode === "hybrid" && fallbackToMechanical);
+      const applyMechanicalFallback = async () => {
+        if (!isStreamActive()) {
+          return;
+        }
+        try {
+          await applyMechanicalSummary(
+            summaryIndex,
+            cutoffIndex,
+            compactionRange.tailChars,
           );
-          const rebuilt = constructMessages(
-            updatedWithoutMessageIds,
-            systemMessage,
-            updatedState.config.config.rules,
-            updatedState.ui.ruleSettings,
-            systemToolsFramework,
+        } catch (e) {
+          console.error("Mechanical auto-compaction failed:", e);
+        }
+      };
+      const prepared = currentState.session.preparedSummary;
+      const canUsePrepared =
+        prepared !== undefined &&
+        matchesPreparedSummary(currentState.session.history, prepared) &&
+        prepared.cutoffIndex <= cutoffIndex;
+
+      if (
+        compactionMode === "mechanical" ||
+        (compactionMode === "hybrid" && didPrune && fallbackToMechanical)
+      ) {
+        await applyMechanicalFallback();
+      } else if (prepared && canUsePrepared) {
+        try {
+          const tailChars = getActiveCharsAfterCutoff(
+            currentState.session.history,
+            prepared.cutoffIndex,
           );
-          dispatch(
-            setAppliedRulesAtIndex({
-              index: rebuilt.appliedRuleIndex,
-              appliedRules: rebuilt.appliedRules,
-            }),
+          await applySummary(
+            prepared.summary,
+            prepared.summaryIndex,
+            prepared.cutoffIndex,
+            tailChars,
           );
-          const recompiledRes = await extra.ideMessenger.request(
-            "llm/compileChat",
-            {
-              messages: rebuilt.messages,
-              options: completionOptions,
-            },
+        } catch (e) {
+          console.error("Auto-compaction failed:", e);
+          if (canFallbackToMechanical) {
+            await applyMechanicalFallback();
+          }
+        }
+      } else {
+        dispatch(setPreparedSummary(undefined));
+        dispatch(setCompactionLoading({ index: summaryIndex, loading: true }));
+        try {
+          const summaryInput = buildSummaryInput(
+            currentState.session.history,
+            cutoffIndex,
+          );
+          const summaryRes = await requestCompactionSummary(
+            currentState.session.id,
+            summaryIndex,
+            summaryInput,
           );
           if (!isStreamActive()) {
             return;
           }
-          if (recompiledRes.status === "success") {
-            compiledChatMessages = recompiledRes.content.compiledChatMessages;
-            didPrune = recompiledRes.content.didPrune;
-            contextPercentage = recompiledRes.content.contextPercentage;
-            dispatch(setIsPruned(didPrune));
-            dispatch(setContextPercentage(contextPercentage));
+          const summary =
+            summaryRes.status === "success"
+              ? summaryRes.content?.trim()
+              : undefined;
+          if (summary) {
+            await applySummary(
+              summary,
+              summaryIndex,
+              cutoffIndex,
+              compactionRange.tailChars,
+            );
+          } else if (canFallbackToMechanical) {
+            await applyMechanicalFallback();
           }
+        } catch (e) {
+          console.error("Auto-compaction failed:", e);
+          if (canFallbackToMechanical) {
+            await applyMechanicalFallback();
+          }
+        } finally {
+          dispatch(
+            setCompactionLoading({ index: summaryIndex, loading: false }),
+          );
         }
-      } catch (e) {
-        console.error("Auto-compaction failed:", e);
-      } finally {
-        dispatch(setCompactionLoading({ index: summaryIndex, loading: false }));
       }
     }
+
+    const maybeStartBackgroundSummary = () => {
+      const afterState = getState();
+      const uiConfig = afterState.config.config.ui;
+      if (
+        uiConfig?.autoCompactBackgroundSummary === false ||
+        (uiConfig?.compactionMode ?? "hybrid") === "mechanical"
+      ) {
+        return;
+      }
+      if (afterState.session.backgroundSummaryPending) {
+        return;
+      }
+      const prepareThreshold = Math.min(
+        AUTO_COMPACT_PREPARE_THRESHOLD,
+        autoCompactThreshold * 0.75,
+      );
+      const prepareRange = getAutoCompactionRange({
+        history: afterState.session.history,
+        didPrune: false,
+        contextPercentage: afterState.session.contextPercentage,
+        threshold: prepareThreshold,
+        sizeTrigger: autoCompactSizeTrigger,
+        pruneTrigger: false,
+      });
+      if (prepareRange === null) {
+        return;
+      }
+      const preparedSummary = afterState.session.preparedSummary;
+      if (
+        preparedSummary &&
+        matchesPreparedSummary(afterState.session.history, preparedSummary) &&
+        prepareRange.activeChars - preparedSummary.activeChars <
+          AUTO_COMPACT_GROWTH_CHARS
+      ) {
+        return;
+      }
+      const sessionId = afterState.session.id;
+      const summaryMessageId =
+        afterState.session.history[prepareRange.summaryIndex]?.message.id;
+      const cutoffMessageId =
+        afterState.session.history[prepareRange.cutoffIndex]?.message.id;
+      if (!summaryMessageId || !cutoffMessageId) {
+        return;
+      }
+      const summaryInput = buildSummaryInput(
+        afterState.session.history,
+        prepareRange.cutoffIndex,
+      );
+      const { runId, controller } = beginBackgroundSummaryRequest();
+      dispatch(setBackgroundSummaryPending(true));
+      void (async () => {
+        try {
+          const summaryRes = await requestCompactionSummary(
+            sessionId,
+            prepareRange.summaryIndex,
+            summaryInput,
+            { externalSignal: controller.signal },
+          );
+          if (!isCurrentBackgroundSummaryRequest(runId, controller)) {
+            return;
+          }
+          const latest = getState();
+          if (latest.session.id !== sessionId) {
+            return;
+          }
+          if (
+            latest.session.history[prepareRange.summaryIndex]?.message.id !==
+              summaryMessageId ||
+            latest.session.history[prepareRange.cutoffIndex]?.message.id !==
+              cutoffMessageId
+          ) {
+            return;
+          }
+          const newestCutoffIndex = latest.session.history.reduce(
+            (latestCutoff, item, index) =>
+              item.conversationSummaryCutoff ? index : latestCutoff,
+            -1,
+          );
+          if (newestCutoffIndex >= prepareRange.cutoffIndex) {
+            return;
+          }
+          const summary =
+            summaryRes.status === "success"
+              ? summaryRes.content?.trim()
+              : undefined;
+          if (summary) {
+            dispatch(
+              setPreparedSummary({
+                summary,
+                summaryIndex: prepareRange.summaryIndex,
+                cutoffIndex: prepareRange.cutoffIndex,
+                summaryMessageId,
+                cutoffMessageId,
+                activeChars: prepareRange.activeChars,
+              }),
+            );
+          }
+        } catch (e) {
+          if (isCurrentBackgroundSummaryRequest(runId, controller)) {
+            console.error("Background compaction summary failed:", e);
+          }
+        } finally {
+          const isCurrent = isCurrentBackgroundSummaryRequest(
+            runId,
+            controller,
+          );
+          finishBackgroundSummaryRequest(runId, controller);
+          if (isCurrent && getState().session.id === sessionId) {
+            dispatch(setBackgroundSummaryPending(false));
+          }
+        }
+      })();
+    };
 
     if (!isStreamActive()) {
       return;
@@ -403,6 +747,54 @@ export const streamNormalInput = createAsyncThunk<
     };
     const toolArgLoopGuards = new Map<string, StreamLoopGuard>();
     let stoppedForRepetition = false;
+    let stoppedForPreflight = false;
+    const preflightChecked = new Set<string>();
+    // A separate controller lets us cancel token generation for one bad tool
+    // call without aborting the whole chat turn. It follows the session abort.
+    const requestAbortController = new AbortController();
+    const forwardStreamAbort = () => requestAbortController.abort();
+    if (streamAborter.signal.aborted) {
+      requestAbortController.abort();
+    } else {
+      streamAborter.signal.addEventListener("abort", forwardStreamAbort, {
+        once: true,
+      });
+    }
+
+    const checkToolFileTarget = async (
+      toolName: string,
+      filepath: string,
+    ): Promise<string | undefined> => {
+      if (filepath.trim().startsWith("~")) {
+        return undefined;
+      }
+      try {
+        let exists =
+          (await resolveRelativePathInDir(filepath, extra.ideMessenger.ide)) !==
+          undefined;
+        if (!exists && isEditTool(toolName)) {
+          try {
+            const openFiles = await extra.ideMessenger.ide.getOpenFiles();
+            exists = openFiles.some(
+              (uri) =>
+                uri.endsWith(filepath) ||
+                uri.endsWith(filepath.replaceAll("\\", "/")),
+            );
+          } catch {
+            // No open file list available.
+          }
+        }
+        if (toolName === BuiltInToolNames.CreateNewFile && exists) {
+          return `File "${filepath}" already exists. create_new_file was stopped before the rest of the tool call was generated. Do not use create_new_file for an existing file. Use ${BuiltInToolNames.EditExistingFile}, ${BuiltInToolNames.SingleFindAndReplace}, or ${BuiltInToolNames.MultiEdit} to edit it, or choose a different file name.`;
+        }
+        if (isEditTool(toolName) && !exists) {
+          return `File "${filepath}" does not exist. ${toolName} was stopped before the rest of the tool call was generated. Check the path with ${BuiltInToolNames.ReadFile} or ${BuiltInToolNames.LSTool}, or use ${BuiltInToolNames.CreateNewFile} to create a new file.`;
+        }
+      } catch {
+        // If the lookup fails, let normal tool validation report it.
+      }
+      return undefined;
+    };
     try {
       let gen = extra.ideMessenger.llmStreamChat(
         {
@@ -412,7 +804,7 @@ export const streamNormalInput = createAsyncThunk<
           legacySlashCommandData,
           messageOptions: { precompiled: true },
         },
-        streamAborter.signal,
+        requestAbortController.signal,
       );
       if (systemToolsFramework && activeTools.length > 0) {
         gen = interceptSystemToolCalls(
@@ -490,6 +882,56 @@ export const streamNormalInput = createAsyncThunk<
           break;
         }
         dispatch(streamUpdate(next.value));
+
+        // Stop early when the target file cannot be edited or created. The
+        // filepath is the first argument, so check it before the model spends
+        // tokens on file contents or edit changes.
+        for (const toolCallState of selectCurrentToolCalls(getState())) {
+          if (toolCallState.status !== "generating") {
+            continue;
+          }
+          const toolName = toolCallState.toolCall.function.name;
+          if (
+            toolName !== BuiltInToolNames.CreateNewFile &&
+            !isEditTool(toolName)
+          ) {
+            continue;
+          }
+          if (preflightChecked.has(toolCallState.toolCallId)) {
+            continue;
+          }
+          const filepath = extractCompleteFilepath(
+            toolCallState.toolCall.function.arguments,
+          );
+          if (!filepath) {
+            continue;
+          }
+          preflightChecked.add(toolCallState.toolCallId);
+          const preflightError = await checkToolFileTarget(toolName, filepath);
+          if (preflightError) {
+            dispatch(errorToolCall({ toolCallId: toolCallState.toolCallId }));
+            dispatch(
+              updateToolCallOutput({
+                toolCallId: toolCallState.toolCallId,
+                contextItems: [
+                  {
+                    icon: "problems",
+                    name: "Tool Call Error",
+                    description: "Tool Call Stopped",
+                    content: preflightError,
+                    hidden: false,
+                  },
+                ],
+              }),
+            );
+            stoppedForPreflight = true;
+            requestAbortController.abort();
+            break;
+          }
+        }
+        if (stoppedForPreflight) {
+          break;
+        }
         next = await gen.next();
       }
 
@@ -541,6 +983,8 @@ export const streamNormalInput = createAsyncThunk<
       } else {
         throw e;
       }
+    } finally {
+      streamAborter.signal.removeEventListener("abort", forwardStreamAbort);
     }
 
     const current = getState();
@@ -562,8 +1006,12 @@ export const streamNormalInput = createAsyncThunk<
     );
 
     // Stop if the model keeps requesting the exact same tool call
-    if (
+    const toolLoopGuardEnabled =
       beforePolicy.config.config.ui?.loopGuardToolCalls !== false &&
+      !beforePolicy.session.toolLoopGuardDisabled &&
+      !skipToolLoopGuardOnce;
+    if (
+      toolLoopGuardEnabled &&
       findRepeatedToolCall(beforePolicy.session.history)
     ) {
       dispatch(setInlineErrorMessage("tool-loop"));
@@ -588,20 +1036,16 @@ export const streamNormalInput = createAsyncThunk<
     const activePermissionMode = checked.session.permissionMode ?? "default";
     if (snapshotPermissionMode !== activePermissionMode) {
       for (const result of policies) {
-        if (result.policy !== "allowedWithoutPermission") continue;
-        if (
-          activePermissionMode === "default" ||
-          (snapshotPermissionMode === "auto" &&
-            activePermissionMode === "allowAll")
+        if (result.policy === "disabled") continue;
+        if (activePermissionMode === "allowAll") {
+          result.policy = "allowedWithoutPermission";
+        } else if (
+          result.policy === "allowedWithoutPermission" &&
+          (activePermissionMode === "default" ||
+            (snapshotPermissionMode === "allowAll" &&
+              activePermissionMode === "auto"))
         ) {
           result.policy = "allowedWithPermission";
-        }
-      }
-      if (activePermissionMode === "auto") {
-        for (const result of policies) {
-          if (result.policy === "allowedWithPermission") {
-            result.policy = "allowedWithoutPermission";
-          }
         }
       }
     }
@@ -626,6 +1070,7 @@ export const streamNormalInput = createAsyncThunk<
     if (originalToolCalls.length === 0) {
       dispatch(setInactive());
       playCompletionSound(notificationSoundEnabled);
+      maybeStartBackgroundSummary();
     } else {
       if (needsApprovalPolicies.length > 0) {
         // Only tools that wait for user approval play a sound
